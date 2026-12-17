@@ -31,7 +31,7 @@ claude plugin install kickoff@kickoff
 
 To try it for one session without installing: `claude --plugin-dir ./kickoff`.
 
-You need git and Node.js. When you change the plugin, raise `version` in `.claude-plugin/plugin.json` so installed copies update.
+You need git and Node.js. Installed this way, the plugin runs straight from its folder, so edits apply from the next session. Copies installed from a git host update only when `version` in `.claude-plugin/plugin.json` is raised.
 
 ## In each new clone
 

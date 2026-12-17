@@ -40,7 +40,9 @@ Do not run `scaffold.mjs machine` without `--dry-run` as a test, because it edit
 
 ## Releasing
 
-Raise `version` in `kickoff/.claude-plugin/plugin.json` when behaviour changes, otherwise installed copies do not update. Keep the description the same in `plugin.json` and `marketplace.json`, and update `kickoff/README.md` if commands, rules or limits changed.
+When the plugin is installed from this folder, Claude Code runs these files directly. Every edit, and every branch switch, applies to all of the user's projects from their next session, with no release step. Run the tests before you finish: if `approval-gate.mjs` crashes, Claude Code carries on without the plugin's approval check.
+
+Copies installed from a git host update only when `version` in `kickoff/.claude-plugin/plugin.json` changes, so raise it when behaviour changes. Keep the description the same in `plugin.json` and `marketplace.json`, and update `kickoff/README.md` if commands, rules or limits changed.
 
 ## Git
 

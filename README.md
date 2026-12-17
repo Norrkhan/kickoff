@@ -13,7 +13,7 @@ claude plugin marketplace add ./kickoff
 claude plugin install kickoff@kickoff
 ```
 
-Claude Code remembers this location, so if you move the folder, remove the marketplace with `claude plugin marketplace remove kickoff` and add it again.
+Claude Code runs the plugin straight from this folder, so if you move it, remove the marketplace with `claude plugin marketplace remove kickoff` and add it again.
 
 ## Use
 
@@ -55,4 +55,4 @@ Run the tests before relying on a change:
 node --test kickoff/tests/enforcement.test.mjs
 ```
 
-Installed copies update only after you raise `version` in `kickoff/.claude-plugin/plugin.json`.
+If you installed the plugin from this folder, your edits apply in every project from the next session, or after `/reload-plugins`. Copies installed from a git host update only after you raise `version` in `kickoff/.claude-plugin/plugin.json`.
