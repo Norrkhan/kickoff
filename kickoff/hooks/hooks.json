@@ -1,0 +1,18 @@
+{
+  "description": "Ask before commits, pushes and pull or merge requests, in every project",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^(Bash|PowerShell|Monitor|mcp__terminal__run_in_terminal|mcp__.*(pull_request|merge_request|push_files|create_or_update_file|delete_file|commit).*)$",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PLUGIN_ROOT}/templates/approval-gate.mjs"],
+            "timeout": 15
+          }
+        ]
+      }
+    ]
+  }
+}

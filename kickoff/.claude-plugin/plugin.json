@@ -1,0 +1,6 @@
+{
+  "name": "kickoff",
+  "version": "0.1.0",
+  "description": "Set up projects that work with any coding agent, with approved, conventional, single-line commits",
+  "keywords": ["project-setup", "agents-md", "conventional-commits", "codex", "copilot"]
+}
