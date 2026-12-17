@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: 0BSD
 # Codex: commits, pushes and pull/merge requests need the user's approval.
 # Project copies of this file load only after the project is trusted in Codex.
 

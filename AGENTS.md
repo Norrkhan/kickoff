@@ -2,7 +2,9 @@
 
 A Claude Code plugin that sets up projects so any coding agent can work in them, and makes agents ask before they commit, push or open a pull request. It is used on real projects, so a mistake here can block someone's shell commands or let an unapproved commit through.
 
-The plugin is in `kickoff/`. Run the commands below from this folder.
+The plugin is in `kickoff/`. The catalog that lets people install it from this repository is `.claude-plugin/marketplace.json`. Run the commands below from the repository root.
+
+This repository is public. Keep personal details, local paths and real project names out of files, examples and commits.
 
 ## How the parts connect
 
@@ -18,6 +20,7 @@ The plugin is in `kickoff/`. Run the commands below from this folder.
 - `scaffold.mjs` never overwrites a file. It merges JSON settings, appends missing lines, and reports anything else as `differs`.
 - When the approval check cannot read its input, it asks. It prints nothing for commands that are not gated, so the agent's normal permissions apply.
 - Setup writes nothing until the user agrees.
+- The plugin is GPL-3.0-or-later, but `kickoff/templates/` and everything written into a user's project is 0BSD, so setup never affects a project's own license. Keep code that gets copied into projects in `templates/`.
 - No dependencies. Everything runs on Node 20 and git, on Windows, macOS and Linux.
 
 ## Editing skills
@@ -29,10 +32,11 @@ The plugin is in `kickoff/`. Run the commands below from this folder.
 
 ```
 node --test kickoff/tests/enforcement.test.mjs
+claude plugin validate .
 claude plugin validate ./kickoff
 ```
 
-Validation should end with "Validation passed with warnings". The warnings about a missing author and icon are known, and so is the missing license, which only matters for the public plugin directory.
+Both should end with "Validation passed". The only known warning is the missing icon, which matters only for the public plugin directory.
 
 Add a test for every change to the approval check, the commit check or the script. For a change to a skill, also try it in a throwaway folder with `claude --plugin-dir ./kickoff`.
 
@@ -42,7 +46,7 @@ Do not run `scaffold.mjs machine` without `--dry-run` as a test, because it edit
 
 When the plugin is installed from this folder, Claude Code runs these files directly. Every edit, and every branch switch, applies to all of the user's projects from their next session, with no release step. Run the tests before you finish: if `approval-gate.mjs` crashes, Claude Code carries on without the plugin's approval check.
 
-Copies installed from a git host update only when `version` in `kickoff/.claude-plugin/plugin.json` changes, so raise it when behaviour changes. Keep the description the same in `plugin.json` and `marketplace.json`, and update `kickoff/README.md` if commands, rules or limits changed.
+Copies installed from a git host update only when `version` in `kickoff/.claude-plugin/plugin.json` changes, so raise it when behaviour changes. Keep the description the same in `plugin.json` and `.claude-plugin/marketplace.json`, and update `kickoff/README.md` if commands, rules or limits changed.
 
 ## Git
 

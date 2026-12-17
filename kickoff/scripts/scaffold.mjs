@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//
 // Writes the enforcement files that are the same in every project, so they are copied
 // rather than rewritten by a model each time.
 //

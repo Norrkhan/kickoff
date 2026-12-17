@@ -22,16 +22,12 @@ While the plugin is enabled, its own hook asks for approval in every Claude Code
 
 ## Install
 
-From the folder that contains this one:
+You need git and Node.js 20 or later.
 
 ```
-claude plugin marketplace add ./kickoff
+claude plugin marketplace add Norrkhan/kickoff
 claude plugin install kickoff@kickoff
 ```
-
-To try it for one session without installing: `claude --plugin-dir ./kickoff`.
-
-You need git and Node.js. Installed this way, the plugin runs straight from its folder, so edits apply from the next session. Copies installed from a git host update only when `version` in `.claude-plugin/plugin.json` is raised.
 
 ## In each new clone
 

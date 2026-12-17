@@ -1,11 +1,13 @@
 {
   "name": "kickoff",
   "description": "Project setup for any coding agent",
-  "owner": { "name": "Personal plugins" },
+  "owner": {
+    "name": "Norrkhan"
+  },
   "plugins": [
     {
       "name": "kickoff",
-      "source": "./",
+      "source": "./kickoff",
       "description": "Set up projects that work with any coding agent, with approved, conventional, single-line commits"
     }
   ]

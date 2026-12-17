@@ -1,4 +1,5 @@
 #!/bin/sh
+# SPDX-License-Identifier: 0BSD
 # Commit message check: one line, Conventional Commits, no trailers.
 # Enable once per clone: git config core.hooksPath .githooks
 

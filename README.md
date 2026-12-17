@@ -1,19 +1,19 @@
-# Claude Code project setup plugin
+# kickoff
 
-This folder contains `kickoff`, a Claude Code plugin that sets up new and existing projects. It interviews you about the project, proposes a small set of files, and writes them once you agree. It works for code, TTRPG session prep, research and documents.
+A Claude Code plugin that sets up new and existing projects. It interviews you about the project, proposes a small set of files, and writes them once you agree. It works for code, TTRPG session prep, research and documents.
 
 Projects it sets up can be used with Claude Code, Codex, Copilot and other agents. Unless you choose otherwise, every commit, push and pull request needs your approval, and commit messages are single-line Conventional Commits with no co-author.
 
 ## Install
 
-You need Claude Code, git and Node.js 20 or later. Run these from this folder:
+You need Claude Code, git and Node.js 20 or later.
 
 ```
-claude plugin marketplace add ./kickoff
+claude plugin marketplace add Norrkhan/kickoff
 claude plugin install kickoff@kickoff
 ```
 
-Claude Code runs the plugin straight from this folder, so if you move it, remove the marketplace with `claude plugin marketplace remove kickoff` and add it again.
+The plugin asks for approval before commits, pushes and pull requests in every Claude Code project on the computer, not only the ones it set up. To stop that, disable it with `claude plugin disable kickoff@kickoff`.
 
 ## Use
 
@@ -32,6 +32,7 @@ The [plugin README](kickoff/README.md) covers the rules, the limits and what eac
 | `kickoff/templates/` | The approval check, the commit message check and the Codex rules |
 | `kickoff/hooks/` | Turns on the approval check in Claude Code |
 | `kickoff/tests/` | Tests for the approval check, the commit check and the script |
+| `.claude-plugin/` | The catalog Claude Code reads to install the plugin |
 | `AGENTS.md` | Instructions for agents working on the plugin; `CLAUDE.md` only imports it |
 | `.githooks/`, `.claude/`, `.codex/`, `.github/` | The plugin's own commit and approval rules, applied to this repository |
 
@@ -55,4 +56,14 @@ Run the tests before relying on a change:
 node --test kickoff/tests/enforcement.test.mjs
 ```
 
-If you installed the plugin from this folder, your edits apply in every project from the next session, or after `/reload-plugins`. Copies installed from a git host update only after you raise `version` in `kickoff/.claude-plugin/plugin.json`.
+To use your own clone in every project, run `claude plugin marketplace add ./` in place of the first install command. Claude Code then runs the plugin straight from the clone, so your edits apply from the next session, or after `/reload-plugins`. If you move the clone, remove the marketplace with `claude plugin marketplace remove kickoff` and add it again.
+
+Copies installed from GitHub update only after `version` in `kickoff/.claude-plugin/plugin.json` is raised.
+
+## License
+
+Copyright (C) 2026 Norrkhan
+
+kickoff is free software under the [GNU General Public License](LICENSE), version 3 or any later version. It comes with no warranty.
+
+The files in `kickoff/templates/`, and everything setup writes into your projects, are under the [0BSD license](kickoff/templates/LICENSE) instead. You can use them in any project without conditions, so using kickoff does not affect your own project's license.

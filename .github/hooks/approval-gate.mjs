@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: 0BSD
+//
 // Pre-tool hook: commits, pushes and pull/merge requests need the user's approval.
 //
 // Works for Claude Code (tool_name / tool_input) and GitHub Copilot (toolName / toolArgs).
