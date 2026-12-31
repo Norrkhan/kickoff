@@ -6,18 +6,14 @@ argument-hint: "[project folder]"
 
 # Check a project's setup
 
+Locate this installed plugin from the path of this SKILL.md, two directories above its containing folder. In Claude Code use `ROOT`. In Codex resolve the absolute path from the skill location. Replace ROOT below with that directory. Run from the target folder and quote paths. Never use a project's own copy of the script unless it is the selected plugin.
+
 Find what no longer works and what is no longer true. Report first, and change nothing until the user agrees.
 
-1. Run the script. It writes nothing in this mode:
-
-   ```
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.mjs" project "<project folder>" --dry-run
-   ```
-
-   Read the allowed types from an existing `.githooks/commit-msg` and pass them with `--types`, otherwise a customised list shows as `differs`. `create` means missing, `merge` means incomplete, and `differs` means someone changed it, possibly on purpose. Read the file before calling it a problem, and respect exceptions written in `AGENTS.md`.
+1. Inspect actual instructions, agent files and Git controls, using ROOT/skills/git/controls.md. Use the project's intended policy, not the current user's saved defaults. Run `node "ROOT/scripts/scaffold.mjs" project "<project folder>" --agents <list> --no-git --dry-run` for basic setup. Only where Git controls were requested, also preview the git scope with explicit flags from ROOT/skills/git/SKILL.md matching the project. Read types, single_line and coauthors from the commit hook. Legacy hooks default to single-line and no co-authors. Never flag intentionally omitted agents, Git controls or repository files as missing. If uncertain, ask. For a Git-only project skip the basic setup check. Treat differs as a reason to compare, not permission to replace.
 
 2. Read `AGENTS.md` and everything it points to, then compare it with the project:
-   - Do the commands still exist and run? Do the paths exist?
+   - Do the commands still exist? Run only safe checks. Do the paths exist?
    - Does anything contradict the code, another instruction file, or itself?
    - Is it over 200 lines, or full of things an agent can read from the project?
    - Is there a concrete way to check work?

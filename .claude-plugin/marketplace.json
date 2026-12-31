@@ -8,7 +8,7 @@
     {
       "name": "kickoff",
       "source": "./kickoff",
-      "description": "Set up projects that work with any coding agent, with approved, conventional, single-line commits"
+      "description": "Set up and check projects for coding agents with shared preferences and optional Git controls"
     }
   ]
 }

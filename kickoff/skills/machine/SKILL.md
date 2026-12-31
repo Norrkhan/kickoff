@@ -1,29 +1,21 @@
 ---
 name: machine
-description: Apply the approval rule for commits, pushes and pull requests to this whole computer, for Claude Code, Codex and Copilot.
+description: Inspect, save or reset Kickoff personal defaults shared by Claude and Codex, or separately manage global Git approval settings on explicit request.
 disable-model-invocation: true
 ---
 
-# Apply the approval rule to this computer
+# Personal preferences and global controls
 
-While this plugin is enabled, its hook already asks before commits, pushes and pull or merge requests in every Claude Code project. This skill adds the same rule to the user-level configuration of each agent, so it also covers Codex and Copilot, and Claude Code if the plugin is turned off.
+Locate this installed plugin from the path of this SKILL.md, two directories above its containing folder. In Claude Code use `${CLAUDE_PLUGIN_ROOT}`. In Codex resolve the absolute path from the skill location. Replace ROOT below with that directory. Run from the target folder and quote paths. Never use a project's own copy of the script unless it is the selected plugin.
 
-1. Find which agents are in use: look for `~/.claude`, `~/.codex` and `~/.copilot`, and ask about any others. A folder can be left over from an old install, so confirm the list with the user.
+Start with `node "ROOT/scripts/scaffold.mjs" preferences show`. Explain the difference between remembered answers for future setups and applying approval settings to every project. Only perform the requested task.
 
-2. Show what would change:
+## Personal preferences
 
-   ```
-   node "${CLAUDE_PLUGIN_ROOT}/scripts/scaffold.mjs" machine --agents <list> --dry-run
-   ```
+Each approval group supports `always` (require approval), `never` (add no requirement) and `ask` (decide during Git setup for each project). Use one `--approval action=mode` per change, for example `--approval commit=ask`. Preserve the other groups unless the user requests a complete list. A project decision must never be saved as a new default implicitly. Global settings accept only an explicit, fixed --approvals list.
 
-   - Claude Code: adds ask rules to `~/.claude/settings.json` and turns off commit and PR attribution. The previous file is kept as `settings.json.before-kickoff`.
-   - Codex: adds `~/.codex/rules/kickoff-approval.rules`.
-   - Copilot: adds a hook in `~/.copilot/hooks/`, which needs Node.js.
+Read ROOT/skills/git/SKILL.md for the available flags. Confirm agents and whether to suggest Git by default (--git or --no-git). Ask which Git choices to remember. Preview `node "ROOT/scripts/scaffold.mjs" preferences save <flags> --dry-run`. Omitted fields keep their current values. For reset use `preferences reset --dry-run`. Show the path and changes, wait for agreement, repeat without --dry-run and verify with preferences show. Never put personal defaults in a project. Reset leaves installed controls intact.
 
-3. After the user agrees, run it again without `--dry-run`, then report each file that changed. Tell them to restart Codex and Copilot.
+## Global approval settings
 
-4. For an agent without a template, follow "An agent that is not listed" in `${CLAUDE_PLUGIN_ROOT}/skills/setup/references/agents.md`, using that agent's user-level configuration.
-
-The commit message format is not applied machine-wide on purpose. It would reject commits in other people's projects that use a different convention, and a global git hooks folder switches off the hooks those projects ship.
-
-To undo: delete the Codex and Copilot files above, and remove the added rules from `~/.claude/settings.json`.
+Only on explicit request, confirm the affected agents and approval categories. Check official documentation using ROOT/skills/setup/references/agents.md. Preview `node "ROOT/scripts/scaffold.mjs" machine --agents <list> --approvals <actions> --dry-run`. Explain all affected paths, potential extra prompts and conflicts. This installs approval settings only, without modifying personal preferences, commit hooks or attribution. Wait for approval before repeating without --dry-run. Report conflicts, repeat preview and advise restarting the affected agents. For inspection, updates or disabling use ROOT/skills/git/controls.md.

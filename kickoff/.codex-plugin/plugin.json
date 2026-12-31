@@ -1,0 +1,12 @@
+{
+  "name": "kickoff",
+  "version": "0.3.0",
+  "description": "Set up and check projects for coding agents with shared preferences and optional Git controls",
+  "skills": "./skills",
+  "license": "GPL-3.0-or-later",
+  "interface": {
+    "displayName": "Kickoff",
+    "shortDescription": "Set up projects and choose Git protections",
+    "category": "Productivity"
+  }
+}

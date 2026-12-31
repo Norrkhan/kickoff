@@ -19,6 +19,7 @@ function tempFolder() {
   folders.push(folder);
   return folder;
 }
+process.env.KICKOFF_HOME = tempFolder();
 const run = (args, options = {}) => spawnSync(process.execPath, args, { encoding: "utf8", ...options });
 const git = (cwd, ...args) => spawnSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd, encoding: "utf8" });
 
@@ -68,7 +69,7 @@ test("answers in each agent's format, and asks when it cannot read the input", (
     assert.equal(JSON.parse(answer(JSON.stringify({ toolName: "bash", toolArgs }))).permissionDecision, "ask");
   }
   assert.equal(answer(JSON.stringify({ tool_name: "Bash", tool_input: { command: "ls" } })), "");
-  assert.match(answer("not json"), /"ask"/);
+  for (const value of ["not json", "null", "{}", "42"]) assert.match(answer(value), /"ask"/);
 });
 test("pathological input finishes quickly", () => {
   const started = Date.now();
@@ -80,7 +81,7 @@ test("pathological input finishes quickly", () => {
 function projectWithHook(...options) {
   const root = tempFolder();
   execFileSync("git", ["init", "-q", "-b", "main", root]);
-  const result = run([scaffold, "project", root, ...options]);
+  const result = run([scaffold, "project", root, "--git", ...options]);
   assert.equal(result.status, 0, result.stderr);
   return root;
 }
@@ -125,10 +126,10 @@ test("custom commit types replace the default list", () => {
 test("dry run writes nothing, and a second run changes nothing", () => {
   const root = tempFolder();
   execFileSync("git", ["init", "-q", root]);
-  run([scaffold, "project", root, "--dry-run"]);
+  run([scaffold, "project", root, "--git", "--dry-run"]);
   assert.ok(!existsSync(join(root, ".githooks")) && !existsSync(join(root, ".gitignore")));
-  run([scaffold, "project", root]);
-  assert.doesNotMatch(run([scaffold, "project", root]).stdout, /create|merge|differs/);
+  run([scaffold, "project", root, "--git"]);
+  assert.doesNotMatch(run([scaffold, "project", root, "--git"]).stdout, /create|merge|differs/);
 });
 test("existing files are merged or left alone, never replaced", () => {
   const root = tempFolder();
@@ -137,7 +138,7 @@ test("existing files are merged or left alone, never replaced", () => {
   writeFileSync(join(root, ".claude", "settings.json"), '{"model":"opus","permissions":{"ask":["Bash(rm *)"],"allow":["Bash(ls)"]}}');
   writeFileSync(join(root, "CLAUDE.md"), "my notes\n");
   writeFileSync(join(root, ".git", "hooks", "pre-commit"), "#!/bin/sh\n");
-  const { stdout } = run([scaffold, "project", root]);
+  const { stdout } = run([scaffold, "project", root, "--git"]);
   const settings = JSON.parse(readFileSync(join(root, ".claude", "settings.json"), "utf8"));
   assert.equal(settings.model, "opus");
   assert.deepEqual(settings.permissions.allow, ["Bash(ls)"]);
@@ -152,11 +153,202 @@ test("machine scope writes only to the configured agent folders", () => {
   const env = { ...process.env, CLAUDE_CONFIG_DIR: join(home, "claude"), CODEX_HOME: join(home, "codex"), COPILOT_HOME: join(home, "copilot") };
   mkdirSync(env.CLAUDE_CONFIG_DIR);
   writeFileSync(join(env.CLAUDE_CONFIG_DIR, "settings.json"), '{"theme":"dark"}');
-  assert.equal(run([scaffold, "machine"], { env }).status, 0);
+  assert.equal(run([scaffold, "machine", "--approvals", "all"], { env }).status, 0);
   assert.equal(JSON.parse(readFileSync(join(env.CLAUDE_CONFIG_DIR, "settings.json"), "utf8")).theme, "dark");
   assert.equal(readFileSync(join(env.CLAUDE_CONFIG_DIR, "settings.json.before-kickoff"), "utf8"), '{"theme":"dark"}');
   const { command } = JSON.parse(readFileSync(join(env.COPILOT_HOME, "hooks", "approval-gate.json"), "utf8")).hooks.preToolUse[0];
   const result = spawnSync(command, { shell: true, encoding: "utf8", input: '{"toolName":"bash","toolArgs":{"command":"git push"}}' });
   assert.match(result.stdout, /"ask"/, result.stderr);
   assert.ok(existsSync(join(env.CODEX_HOME, "rules", "kickoff-approval.rules")));
+});
+
+test("plain setup leaves Git, attribution and approvals untouched", () => {
+  const root = tempFolder();
+  const result = run([scaffold, "project", root]);
+  assert.equal(result.status, 0, result.stderr);
+  for (const file of [".git", ".githooks", ".gitignore", ".gitattributes", ".github", ".codex", ".claude/hooks"]) {
+    assert.ok(!existsSync(join(root, file)), file);
+  }
+  const settings = JSON.parse(readFileSync(join(root, ".claude/settings.json")));
+  assert.ok(settings.permissions.deny.length && !settings.permissions.ask && !settings.attribution && !settings.hooks);
+  assert.equal(readFileSync(join(root, "CLAUDE.md"), "utf8"), "@AGENTS.md\n");
+});
+
+test("saved defaults, preview, project overrides and reset stay separate from machine policy", () => {
+  const home = tempFolder();
+  const env = { ...process.env, KICKOFF_HOME: home, CLAUDE_CONFIG_DIR: join(home, "claude"),
+    CODEX_HOME: join(home, "codex"), COPILOT_HOME: join(home, "copilot") };
+  const call = (...args) => run([scaffold, ...args], { env });
+  const file = join(home, "preferences.json");
+  const save = ["preferences", "save", "--git", "--agents", "codex", "--approvals", "push", "--no-format"];
+  assert.equal(call(...save, "--dry-run").status, 0);
+  assert.ok(!existsSync(file));
+  assert.equal(call(...save).status, 0);
+  assert.notEqual(call("machine").status, 0);
+  for (const key of ["CODEX_HOME", "CLAUDE_CONFIG_DIR", "COPILOT_HOME"]) assert.ok(!existsSync(env[key]));
+  const root = tempFolder();
+  call("project", root, "--no-git");
+  assert.ok(!existsSync(join(root, ".gitignore")));
+  assert.equal(call("project", root).status, 0);
+  assert.ok(!existsSync(join(root, ".githooks")) && !existsSync(join(root, ".claude")));
+  const rules = readFileSync(join(root, ".codex/rules/approval.rules"), "utf8");
+  assert.match(rules, /"push"/);
+  assert.doesNotMatch(rules, /"commit"|"pr"|"-C"/);
+  assert.equal(JSON.parse(readFileSync(file)).git, true);
+  assert.notEqual(call("preferences", "save", "--approvals", "oops").status, 0);
+  call("preferences", "reset", "--dry-run");
+  assert.ok(existsSync(file));
+  call("preferences", "reset");
+  assert.ok(!existsSync(file));
+  writeFileSync(file, '{"git":"yes"}');
+  const empty = tempFolder();
+  assert.notEqual(call("project", empty).status, 0);
+  assert.ok(!existsSync(join(empty, "CLAUDE.md")));
+});
+
+test("standalone Git selects approval actions for Claude and Copilot without changing instructions", () => {
+  const root = tempFolder();
+  const args = [scaffold, "git", root, "--no-ignore", "--no-format", "--keep-attribution", "--approvals", "pr,push"];
+  assert.equal(run(args).status, 0);
+  for (const file of ["CLAUDE.md", "AGENTS.md", ".gitignore", ".githooks"]) assert.ok(!existsSync(join(root, file)));
+  const settings = JSON.parse(readFileSync(join(root, ".claude/settings.json")));
+  assert.ok(!settings.attribution && !settings.permissions.deny);
+  assert.equal(settings.hooks.PreToolUse.length, 1);
+  assert.doesNotMatch(run(args).stdout, /create|differs|merge /);
+  for (const dir of [".claude", ".github"]) {
+    const script = join(root, dir, "hooks/approval-gate.mjs");
+    const check = command => run([script], { input: JSON.stringify({ toolName: "bash", toolArgs: { command } }) }).stdout;
+    assert.equal(check("git commit -m x"), "");
+    assert.equal(check("git merge branch"), "");
+    assert.match(check("git push"), /ask/);
+    assert.match(check("gh pr create"), /ask/);
+  }
+});
+
+test("multiline and co-author policies are independent of approvals", () => {
+  for (const flags of [["--multiline"], ["--keep-attribution"], ["--multiline", "--keep-attribution"]]) {
+    const root = projectWithHook("--approvals", "none", ...flags);
+    assert.ok(!existsSync(join(root, ".codex")) && !existsSync(join(root, ".github")));
+    const result = run([scaffold, "verify", root]);
+    assert.equal(result.status, 0, result.stdout);
+    assert.notEqual(commit(root, "-m", "bad", "-m", "feat: body").status, 0);
+  }
+});
+
+test("custom scripts are never activated automatically", () => {
+  const root = tempFolder();
+  git(root, "init", "-q");
+  for (const file of [".githooks/commit-msg", ".claude/hooks/approval-gate.mjs", ".github/hooks/approval-gate.mjs"]) {
+    mkdirSync(dirname(join(root, file)), { recursive: true });
+    writeFileSync(join(root, file), "custom");
+  }
+  assert.match(run([scaffold, "git", root]).stdout, /differs/);
+  assert.ok(!JSON.parse(readFileSync(join(root, ".claude/settings.json"))).hooks);
+  assert.ok(!existsSync(join(root, ".github/hooks/approval-gate.json")));
+  assert.notEqual(git(root, "config", "--get", "core.hooksPath").stdout.trim(), ".githooks");
+});
+
+test("each approval group works on its own and preserves existing Claude hooks", () => {
+  const commands = { commit: "git commit", push: "git push", pr: "glab mr create", merge: "git merge topic", rebase: "git rebase main" };
+  for (const action of Object.keys(commands)) {
+    const root = tempFolder();
+    mkdirSync(join(root, ".claude"));
+    const path = join(root, ".claude/settings.json");
+    const existing = { matcher: "Read", hooks: [{ type: "command", command: "echo existing" }] };
+    writeFileSync(path, JSON.stringify({ hooks: { PreToolUse: [existing] } }));
+    const result = run([scaffold, "git", root, "--approvals", action, "--agents", "claude", "--no-format"]);
+    assert.equal(result.status, 0, result.stderr);
+    const hooks = JSON.parse(readFileSync(path)).hooks.PreToolUse;
+    assert.deepEqual(hooks[0], existing);
+    assert.equal(hooks.length, 2);
+    for (const [group, command] of Object.entries(commands)) {
+      const input = JSON.stringify({ tool_name: "Bash", tool_input: { command } });
+      const reply = run([join(root, ".claude/hooks/approval-gate.mjs")], { input });
+      assert.equal(reply.status, 0, reply.stderr);
+      assert.equal(reply.stdout.includes('"ask"'), group === action, action + " / " + command);
+    }
+  }
+});
+
+test("setup respects malformed settings and unrelated inactive Git hooks", () => {
+  const root = tempFolder();
+  git(root, "init", "-q");
+  mkdirSync(join(root, ".githooks"));
+  writeFileSync(join(root, ".githooks/pre-push"), "custom");
+  mkdirSync(join(root, ".claude"));
+  const file = join(root, ".claude/settings.json");
+  writeFileSync(file, '{"permissions":{"ask":"custom"}}');
+  const result = run([scaffold, "project", root, "--git"]);
+  assert.match(result.stdout, /unexpected settings/);
+  assert.match(result.stdout, /review other/);
+  assert.equal(readFileSync(file, "utf8"), '{"permissions":{"ask":"custom"}}');
+  assert.notEqual(git(root, "config", "--get", "core.hooksPath").stdout.trim(), ".githooks");
+});
+
+test("ask requires a project decision before writing and keeps the remaining approvals", () => {
+  const home = tempFolder();
+  const env = { ...process.env, KICKOFF_HOME: home, CODEX_HOME: join(home, "codex") };
+  const call = (...args) => run([scaffold, ...args], { env });
+  const save = call("preferences", "save", "--agents", "claude,codex", "--git", "--no-format",
+    "--approvals", "all", "--approval", "commit=ask");
+  assert.equal(save.status, 0, save.stderr);
+  const file = join(home, "preferences.json");
+  const original = readFileSync(file, "utf8");
+  assert.deepEqual(JSON.parse(original).approvals, {
+    commit: "ask", push: "always", pr: "always", merge: "always", rebase: "always",
+  });
+  for (const [scope, choice] of [["project", "always"], ["git", "never"]]) {
+    const root = tempFolder();
+    for (const flags of [[], ["--dry-run"]]) {
+      const result = call(scope, root, ...flags);
+      assert.equal(result.status, 2);
+      assert.match(result.stderr, /Ask the user.*commit/);
+    }
+    for (const path of [".gitignore", ".claude", ".codex", "CLAUDE.md"]) assert.ok(!existsSync(join(root, path)));
+    const result = call(scope, root, "--approval", "commit=" + choice);
+    assert.equal(result.status, 0, result.stderr);
+    const rules = readFileSync(join(root, ".codex/rules/approval.rules"), "utf8");
+    const ask = JSON.parse(readFileSync(join(root, ".claude/settings.json"))).permissions.ask;
+    assert.equal(rules.includes('"commit"'), choice === "always");
+    assert.equal(ask.includes("Bash(git commit *)"), choice === "always");
+    for (const action of ["push", "pr", "merge", "rebase"]) assert.ok(rules.includes('"' + action + '"'));
+    assert.equal(readFileSync(file, "utf8"), original);
+  }
+  assert.equal(call("project", tempFolder(), "--no-git").status, 0);
+  assert.equal(call("machine", "--agents", "codex", "--approvals", "push", "--dry-run").status, 0);
+  assert.notEqual(call("machine", "--approvals", "all", "--approval", "commit=ask", "--dry-run").status, 0);
+});
+
+test("legacy approval lists retain omissions and multiple pending choices must all be answered", () => {
+  const home = tempFolder();
+  const file = join(home, "preferences.json");
+  const call = (...args) => run([scaffold, ...args], { env: { ...process.env, KICKOFF_HOME: home } });
+  writeFileSync(file, '{"approvals":["push","commit"]}');
+  assert.equal(call("preferences", "save", "--approval", "commit=ask", "--approval", "pr=ask").status, 0);
+  const saved = readFileSync(file, "utf8");
+  assert.deepEqual(JSON.parse(saved).approvals, {
+    commit: "ask", push: "always", pr: "ask", merge: "never", rebase: "never",
+  });
+  const root = tempFolder();
+  assert.match(call("git", root, "--approval", "commit=never").stderr, /continuing: pr/);
+  assert.equal(call("git", root, "--approval", "commit=never", "--approval", "pr=always", "--dry-run").status, 0);
+  for (const value of ["unknown=ask", "commit=maybe", "commit=never=ask"]) {
+    assert.notEqual(call("preferences", "save", "--approval", value).status, 0);
+  }
+  assert.equal(readFileSync(file, "utf8"), saved);
+  writeFileSync(file, '{"approvals":{"commit":"ask"}}');
+  assert.notEqual(call("git", root).status, 0);
+  assert.ok(!existsSync(join(root, ".gitignore")));
+});
+
+test("both hosts share four skills without an automatic installation hook", () => {
+  const manifest = folder => JSON.parse(readFileSync(join(plugin, folder, "plugin.json")));
+  const claude = manifest(".claude-plugin");
+  const codex = manifest(".codex-plugin");
+  assert.equal(claude.version, codex.version);
+  assert.equal(claude.description, codex.description);
+  assert.ok(!claude.hooks && !codex.hooks && !existsSync(join(plugin, "hooks/hooks.json")));
+  for (const name of ["setup", "git", "machine", "check"]) {
+    assert.ok(existsSync(join(plugin, codex.skills, name, "SKILL.md")));
+  }
 });

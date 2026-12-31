@@ -1,64 +1,51 @@
-# kickoff
+# Kickoff
 
-A Claude Code plugin that sets up new and existing projects. It interviews you about the project, proposes a small set of files, and writes them once you agree. It works for code, TTRPG session prep, research and documents.
+One plugin for Claude Code and Codex. Kickoff interviews you, drafts shared project instructions and previews changes before writing. It works for code, research, documents and tabletop campaigns. Git controls are optional. Installing the plugin registers no global hooks.
 
-Projects it sets up can be used with Claude Code, Codex, Copilot and other agents. Unless you choose otherwise, every commit, push and pull request needs your approval, and commit messages are single-line Conventional Commits with no co-author.
+**Upgrading from 0.1.0** removes the automatic Claude plugin hook on reload. Existing project and user files remain active. To keep global coverage, explicitly select Claude and all approvals in Kickoff's machine skill. Check existing settings for overlap.
 
-## Install
+## Install from a local clone
 
-You need Claude Code, git and Node.js 20 or later.
+Use Node.js 20 or later. Git is needed for repository operations. Run the relevant pair from the repository root.
 
-```
-claude plugin marketplace add Norrkhan/kickoff
+### Claude Code
+
+```sh
+claude plugin marketplace add ./
 claude plugin install kickoff@kickoff
 ```
 
-The plugin asks for approval before commits, pushes and pull requests in every Claude Code project on the computer, not only the ones it set up. To stop that, disable it with `claude plugin disable kickoff@kickoff`.
+### Codex
+
+```sh
+codex plugin marketplace add .
+codex plugin add kickoff@kickoff
+```
+
+Start a fresh session. Both hosts load the same skills and scripts from `kickoff/`. For a published version, replace the local marketplace path with `Norrkhan/kickoff` once the corresponding catalog is available there.
 
 ## Use
 
-1. Open a project in Claude Code and run `/kickoff:setup`, with a short description if you like: `/kickoff:setup notes for my D&D campaign`.
-2. Run `/kickoff:machine` once if you want Codex and Copilot to ask for approval in every project on this computer. Claude Code already does while the plugin is enabled.
-3. Run `/kickoff:check` in a project later to find setup that is missing or out of date.
+In Claude Code run a command below. In Codex select the corresponding Kickoff skill or ask for it by name, for example “Use Kickoff setup for my research notes. Leave Git alone.”
 
-The [plugin README](kickoff/README.md) covers the rules, the limits and what each new clone needs.
+| Claude Code | Kickoff skill in Codex | Purpose |
+|---|---|---|
+| `/kickoff:setup` | setup | Draft project instructions and offer optional Git setup |
+| `/kickoff:git` | git | Inspect, configure or remove Git controls in one project |
+| `/kickoff:machine` | machine | Remember preferences or separately manage global approval rules |
+| `/kickoff:check` | check | Audit an existing setup against its intended policy |
 
-## What is in here
+See the [guide](kickoff/README.md) for examples, scopes, limitations and migration instructions.
 
-| Path | Contents |
-|---|---|
-| `kickoff/skills/` | The three commands, plus the interview questions and templates they use |
-| `kickoff/scripts/scaffold.mjs` | Writes the files that are the same in every project |
-| `kickoff/templates/` | The approval check, the commit message check and the Codex rules |
-| `kickoff/hooks/` | Turns on the approval check in Claude Code |
-| `kickoff/tests/` | Tests for the approval check, the commit check and the script |
-| `.claude-plugin/` | The catalog Claude Code reads to install the plugin |
-| `AGENTS.md` | Instructions for agents working on the plugin; `CLAUDE.md` only imports it |
-| `.githooks/`, `.claude/`, `.codex/`, `.github/` | The plugin's own commit and approval rules, applied to this repository |
+## Development
 
-## Change it
+The Claude and Codex catalogs point to the same folder. Update both plugin manifests together. This repository opts into Git controls. For a fresh clone check for existing hooks first, then enable the repository hook with `git config core.hooksPath .githooks`.
 
-After cloning this repository, turn on the commit message check once:
-
-```
-git config core.hooksPath .githooks
-```
-
-The questions setup asks are in [project-types.md](kickoff/skills/setup/references/project-types.md), which is the easiest place to start. To try your changes without installing:
-
-```
-claude --plugin-dir ./kickoff
-```
-
-Run the tests before relying on a change:
-
-```
+```sh
 node --test kickoff/tests/enforcement.test.mjs
+claude plugin validate .
+claude plugin validate ./kickoff
 ```
-
-To use your own clone in every project, run `claude plugin marketplace add ./` in place of the first install command. Claude Code then runs the plugin straight from the clone, so your edits apply from the next session, or after `/reload-plugins`. If you move the clone, remove the marketplace with `claude plugin marketplace remove kickoff` and add it again.
-
-Copies installed from GitHub update only after `version` in `kickoff/.claude-plugin/plugin.json` is raised.
 
 ## License
 

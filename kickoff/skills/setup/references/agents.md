@@ -1,15 +1,15 @@
 # What each agent reads
 
-Checked against the official docs on 2026-12-17. Recheck the page for any file you are about to write.
+Checked against the official docs on 2026-12-31. Recheck the page for any file you are about to write.
 
 | | Claude Code | Codex | Copilot |
 |---|---|---|---|
 | Instructions | `CLAUDE.md`, importing `AGENTS.md` | `AGENTS.md` | `AGENTS.md` |
 | Project skills | `.claude/skills/` | `.agents/skills/` | `.github/skills/`, `.claude/skills/` or `.agents/skills/`, depending on the product |
 | Project subagents | `.claude/agents/*.md` | `.codex/agents/*.toml` | `.github/agents/*.agent.md` |
-| Approval rule | `permissions.ask` in `.claude/settings.json` | `.codex/rules/*.rules` | `preToolUse` hook in `.github/hooks/*.json` |
+| Approval rule | `permissions.ask` and optional `PreToolUse` in `.claude/settings.json` | `.codex/rules/*.rules` | `preToolUse` hook in `.github/hooks/*.json` |
 
-The commit message check is a git hook, so it applies to every agent and to the user.
+When selected, the commit message check is a git hook, so it applies to every agent and to the user.
 
 ## Docs
 
@@ -30,5 +30,5 @@ The commit message check is a git hook, so it applies to every agent and to the 
 
 1. Find its official docs for three things: which instruction file it reads, where it looks for skills, and how it asks for approval before a shell command.
 2. If it reads `AGENTS.md`, it needs nothing more for instructions. Otherwise add its own file containing only a pointer to `AGENTS.md`.
-3. If it has a way to require approval per command, add a project-level rule for `git commit`, `git push` and pull or merge request commands. The plugin's `templates/approval-gate.mjs`, in the folder next to `scripts/`, can be adapted for agents whose hooks pass the command as JSON.
+3. If the user requested approval and it has a way to require approval per command, add a requested project-level rule for `git commit`, `git push` and pull or merge request commands. The plugin's `templates/approval-gate.mjs`, in the folder next to `scripts/`, can be adapted for agents whose hooks pass the command as JSON.
 4. If it has no such mechanism, tell the user plainly: for that agent the approval rule is only an instruction in `AGENTS.md`, and they should keep its own command approval turned on.

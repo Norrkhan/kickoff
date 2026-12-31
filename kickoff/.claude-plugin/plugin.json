@@ -1,7 +1,7 @@
 {
   "name": "kickoff",
-  "version": "0.1.0",
-  "description": "Set up projects that work with any coding agent, with approved, conventional, single-line commits",
+  "version": "0.3.0",
+  "description": "Set up and check projects for coding agents with shared preferences and optional Git controls",
   "author": {
     "name": "Norrkhan"
   },

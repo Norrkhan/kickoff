@@ -1,17 +1,22 @@
 #!/bin/sh
 # SPDX-License-Identifier: 0BSD
-# Commit message check: one line, Conventional Commits, no trailers.
+# Configurable Conventional Commits check.
 # Enable once per clone: git config core.hooksPath .githooks
 
 types='{{TYPES}}'
+single_line='{{SINGLE_LINE}}'
+coauthors='{{COAUTHORS}}'
 
 # Drop the diff that `git commit -v` appends, comment lines, carriage returns and blank lines.
 message=$(sed -e '/^# -* >8 -*$/,$d' -e '/^#/d' "$1" | tr -d '\r' | sed -e '/^[[:space:]]*$/d')
+if [ "$coauthors" = yes ]; then
+  message=$(printf '%s\n' "$message" | grep -iv '^co-authored-by:')
+fi
 lines=$(printf '%s\n' "$message" | wc -l | tr -d ' ')
 
 fail() {
   echo "Commit rejected: $1" >&2
-  echo "Expected one line such as: feat(scope): add the thing" >&2
+  echo "Expected a subject such as: feat(scope): add the thing" >&2
   echo "Allowed types: $(echo "$types" | tr '|' ' ')" >&2
   exit 1
 }
@@ -22,12 +27,12 @@ if printf '%s\n' "$message" | grep -qi '^co-authored-by:'; then
   fail "co-author trailers are not allowed."
 fi
 
-[ "$lines" -eq 1 ] || fail "the message has $lines lines; use a single line with no body or footers."
+[ "$single_line" = no ] || [ "$lines" -eq 1 ] || fail "the message has $lines lines; use a single line with no body or footers."
 
 # Git writes merge messages itself, so leave those alone.
 if [ -f "$(git rev-parse --git-path MERGE_HEAD)" ]; then
   case "$message" in "Merge "*) exit 0 ;; esac
 fi
 
-printf '%s\n' "$message" | grep -Eq "^($types)(\([^()]+\))?!?: [^[:space:]]" ||
+printf '%s\n' "$message" | sed -n '1p' | grep -Eq "^($types)(\([^()]+\))?!?: [^[:space:]]" ||
   fail "\"$message\" is not in Conventional Commits format."

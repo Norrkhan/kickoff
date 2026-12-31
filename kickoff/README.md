@@ -1,54 +1,67 @@
-# kickoff
+# Kickoff
 
-A Claude Code plugin that sets up projects so any coding agent can work in them. It interviews you, proposes a small set of files, and writes them once you agree. It works for code, TTRPG session prep, research, documents and other projects.
+Use the [installation instructions](../README.md) from the repository checkout. Both hosts use the same skills. Node.js 20+ runs the scripts without extra dependencies.
 
-## Commands
+## Workflows
 
-| Command | What it does |
+- **setup** inspects a folder, asks about the project, shows an AGENTS.md draft and waits for agreement. Claude projects get a CLAUDE.md import and secret-read restrictions. Git is off on first use.
+- **git** manages one project's Git settings independently. Ask for status, a change or guided removal. You can configure approvals without a commit hook or enforce commit conventions without approvals.
+- **machine** remembers defaults for future setup interviews. Installing global approval settings is a separate, explicit choice. No global commit format or attribution change is applied.
+- **check** compares files and instructions with project intent. Optional files may be absent. Check respects existing exceptions.
+
+In Claude Code use `/kickoff:setup`, `/kickoff:git`, `/kickoff:machine` and `/kickoff:check`. In Codex select the skill under Kickoff. Example prompts include “Use Kickoff machine to remember Claude and Codex, with Git off” and “Use Kickoff git to ask only before pushing in this repository.”
+
+## Preferences and previews
+
+Personal settings live in `~/.kickoff/preferences.json` or the directory specified by KICKOFF_HOME. Both installations share this file. Only preferences save and reset change it. Explicit flags override saved values for one run. Without preferences, setup suggests all three agents and skips Git. If you opt into Git, defaults enable ignore entries, single-line Conventional Commits without co-authors and all approval groups.
+
+From the plugin directory, preview any example below. Remove --dry-run to apply it after review. The script handles deterministic files. The skill writes AGENTS.md and handles git init separately.
+
+```sh
+node scripts/scaffold.mjs preferences show
+node scripts/scaffold.mjs preferences save --agents claude,codex --git --approvals push,pr --dry-run
+node scripts/scaffold.mjs preferences reset --dry-run
+node scripts/scaffold.mjs project ./example --no-git --dry-run
+node scripts/scaffold.mjs project ./example --git --multiline --keep-attribution --dry-run
+node scripts/scaffold.mjs git ./example --no-format --no-ignore --keep-attribution --approvals push --dry-run
+node scripts/scaffold.mjs git ./example --format --approvals none --dry-run
+node scripts/scaffold.mjs machine --agents claude,codex --approvals all --dry-run
+```
+
+| Choice | Flags |
 |---|---|
-| `/kickoff:setup [description]` | Sets up a new or existing project |
-| `/kickoff:check [folder]` | Finds missing, outdated or contradictory setup and offers fixes |
-| `/kickoff:machine` | Adds the approval rule to your user-level Claude Code, Codex and Copilot settings |
+| Target agents | --agents claude,codex,copilot or a subset |
+| Include Git in project setup | --git or --no-git |
+| Add ignore entries | --ignore or --no-ignore |
+| Conventional subject check | --format or --no-format, optionally --types feat,fix,docs |
+| Body under a conventional subject | --single-line or --multiline |
+| Co-author trailers and Claude attribution | --keep-attribution permits trailers and preserves settings. --no-attribution rejects trailers when the hook is enabled and disables default Claude attribution unless customized |
+| Approval groups | --approvals all, none or a comma-separated selection of commit,push,pr,merge,rebase |
+| Individual preferences | Repeat --approval action=always, action=never or action=ask for individual groups |
 
-## Standard rules
+### Decide per project
 
-Every project gets these unless you ask for something different during setup:
+Version 0.3 reads older approval lists and saves one mode per group. `always` requests approval, `never` adds no requirement and `ask` asks during Git setup for each project. Existing rules remain active. A full --approvals list replaces all groups before individual overrides. Global installation takes a fixed list only.
 
-- **Commit format.** Conventional Commits, one line, no co-author. A git hook in `.githooks/` checks this for every agent and for you. Merge messages written by git are allowed.
-- **Approval.** You approve every commit, push, and pull or merge request.
-- **Any agent.** Shared instructions live in `AGENTS.md`. `CLAUDE.md` only imports it.
-
-While the plugin is enabled, its own hook asks for approval in every Claude Code project on the computer, including ones it did not set up. Rules written into a project work without the plugin, so they also apply on other computers.
-
-## Install
-
-You need git and Node.js 20 or later.
-
-```
-claude plugin marketplace add Norrkhan/kickoff
-claude plugin install kickoff@kickoff
+```sh
+node scripts/scaffold.mjs preferences save --git --approvals all --approval commit=ask --dry-run
+node scripts/scaffold.mjs project ./example --git --approval commit=always --dry-run
+node scripts/scaffold.mjs git ./example --approval commit=never --dry-run
 ```
 
-## In each new clone
+With unresolved choices the script stops before writing, including during preview. The skill asks for a decision and repeats the command with the answers. Project overrides leave personal preferences unchanged. Use --no-git in project scope to skip the questions and all Git changes.
 
-Git does not turn on a project's hooks by itself. Run this once per clone:
+The commit group includes cherry-pick, revert, am, commit-tree and subtree. Push includes send-pack. The pr group covers pull and merge request writes, including merging a PR. The merge group covers local git merge. Claude and Copilot also check some connector operations and repository creation with push controls. Ambiguous API writes may prompt for any enabled group.
 
-```
-git config core.hooksPath .githooks
-```
+## Verification and migration
+
+When using the commit hook, review existing hooks before setting `git config core.hooksPath .githooks` in each fresh clone. Preserve an existing hooks path and integrate checks manually if needed. Run `node scripts/scaffold.mjs verify ./example` only with trusted hooks. Git's own merge subjects are allowed.
+
+Version 0.2 removes the automatic global Claude hook. On upgrade, ask machine to install Claude approvals if you want them everywhere. Previously installed files remain. Existing settings are merged, missing lines appended and differing templates reported as differs. Skipping a feature, uninstalling the plugin or resetting preferences leaves existing protections in place. To change or remove them, ask git for project controls or machine for global controls. The skill reviews ownership and proposes a targeted diff before editing. Check both scopes. See [removal steps](skills/git/controls.md).
 
 ## Limits
 
-- The approval check reads the command text. It cannot see a commit made inside a script file, and it may ask about a command that only mentions `git push`.
-- `git pull` is not gated, although it can create a merge commit.
-- If Node.js is missing, the plugin's hook cannot run. The rules in the project and in your user settings still apply.
-- GitHub can add co-author lines when it squash-merges a pull request. The git hook does not see those commits.
-- Codex loads project rules only after you trust the project, and its docs call them experimental.
-- Copilot's cloud agent cannot ask for approval, so it refuses gated actions.
-- For an agent with no approval setting, the rule is only an instruction in `AGENTS.md`.
-
-## Tests
-
-```
-node --test tests/enforcement.test.mjs
-```
+- Claude and Copilot hook scripts need Node. Text matching may prompt for quoted examples and cannot see inside script files. Git pull can create a merge commit without triggering the approval check.
+- Codex uses prefix rules in trusted projects. With all groups enabled, certain global Git options can prompt even for reads. With a subset, commands such as `git -C path push` may go unmatched. Rules and agent permission modes vary. Verify live prompts in the intended environment.
+- Copilot cloud sessions cannot provide interactive approval. A remote squash merge can add trailers outside the local commit hook.
+- Other agents may rely entirely on written instructions. No approval mechanism here guarantees interception of every possible operation.

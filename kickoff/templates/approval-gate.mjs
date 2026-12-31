@@ -12,6 +12,17 @@
 
 import { readFileSync } from "node:fs";
 
+const enabled = new Set(["commit", "push", "pr", "merge", "rebase"]);
+
+function selected(action) {
+  if (action === "git rebase") return enabled.has("rebase");
+  if (action === "git merge") return enabled.has("merge");
+  if (/^(git (push|send-pack)|push_files|\w+ repo create)/.test(action)) return enabled.has("push");
+  if (/ api /.test(action)) return enabled.size > 0;
+  if (/pull_request|merge_request| (pr|mr) /.test(action)) return enabled.has("pr");
+  return enabled.has("commit");
+}
+
 const GIT_ACTIONS = new Set([
   "commit", "push", "merge", "rebase", "cherry-pick", "revert", "am", "commit-tree", "subtree", "send-pack",
 ]);
@@ -69,13 +80,13 @@ export function gatedActionsInCommand(command) {
       found.add(`${program} api (write)`);
     }
   }
-  return [...found];
+  return [...found].filter(selected);
 }
 
 export function gatedActions(toolName, input) {
   const connector = /^mcp__.+__(.+)$/.exec(toolName ?? "")?.[1];
   if (connector && /pull_request|merge_request|push_files|create_or_update_file|delete_file|commit/.test(connector)) {
-    return /^(get|list|search|read)_|_read$/.test(connector) ? [] : [connector];
+    return /^(get|list|search|read)_|_read$/.test(connector) ? [] : [connector].filter(selected);
   }
   const command = typeof input?.command === "string" ? input.command : JSON.stringify(input ?? "");
   return gatedActionsInCommand(command);
@@ -87,6 +98,7 @@ function main() {
   try {
     payload = JSON.parse(readFileSync(0, "utf8"));
     let input = payload.tool_input ?? payload.toolArgs;
+    if (input == null || !(payload.toolName || payload.tool_name)) throw Error("Missing tool input");
     if (typeof input === "string") {
       try {
         input = JSON.parse(input);
@@ -104,7 +116,7 @@ function main() {
     permissionDecision: "ask",
     permissionDecisionReason: `Needs your approval: ${actions.join(", ")}`,
   };
-  const isCopilot = payload !== undefined && "toolName" in payload;
+  const isCopilot = payload?.toolName !== undefined;
   console.log(JSON.stringify(
     isCopilot ? decision : { hookSpecificOutput: { hookEventName: "PreToolUse", ...decision } },
   ));

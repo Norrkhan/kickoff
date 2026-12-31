@@ -1,0 +1,17 @@
+{
+  "name": "kickoff",
+  "plugins": [
+    {
+      "name": "kickoff",
+      "source": {
+        "source": "local",
+        "path": "./kickoff"
+      },
+      "policy": {
+        "installation": "AVAILABLE",
+        "authentication": "ON_INSTALL"
+      },
+      "category": "Productivity"
+    }
+  ]
+}

@@ -32,7 +32,7 @@ Drop any section with nothing specific to say.
 <What never to change, reveal or invent, and what to ask about first.>
 - Do not read or print secrets such as `.env` files.
 
-## Git
+## Git (only when agreed)
 
 - Get the user's approval before every commit, push, and pull or merge request. First show what will be included and the exact message or description. If your tool shows its own approval prompt for the command, that prompt is the approval; otherwise ask in chat and wait for a yes. Each approval covers one action.
 - Commit messages are a single line in Conventional Commits format: `type(scope): summary`. Mark breaking changes with `!`. No body, footers or co-author trailers.
@@ -40,7 +40,7 @@ Drop any section with nothing specific to say.
 - In a new clone, run `git config core.hooksPath .githooks` once so the commit message check runs.
 ```
 
-Adjust the Git section to any exception the user gave.
+Omit the Git section by default. Include only selected actions and the actual message policy. Mention the clone step only when using the Kickoff commit hook. Never replace a custom hooks path.
 
 ## CLAUDE.md
 

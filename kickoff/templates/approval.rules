@@ -3,13 +3,13 @@
 # Project copies of this file load only after the project is trusted in Codex.
 
 prefix_rule(
-    pattern = ["git", ["commit", "push", "merge", "rebase", "cherry-pick", "revert", "am"]],
+    pattern = ["git", {{GIT_ACTIONS}}],
     decision = "prompt",
-    justification = "Commits and pushes need the user's approval",
-    match = ["git commit -m 'feat: add x'", "git push origin main"],
+    justification = "Selected Git operations need the user's approval",
     not_match = ["git status", "git diff"],
 )
 
+# group options
 # Rules match an exact prefix, so `git -C path commit` would slip past the rule above.
 prefix_rule(
     pattern = ["git", ["-C", "-c", "--git-dir", "--work-tree"]],
@@ -18,6 +18,7 @@ prefix_rule(
     match = ["git -C sub commit -m 'feat: add x'"],
 )
 
+# group pr
 prefix_rule(
     pattern = ["gh", "pr", ["create", "merge", "close", "reopen", "ready", "edit", "review", "comment"]],
     decision = "prompt",
