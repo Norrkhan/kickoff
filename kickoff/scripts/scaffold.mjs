@@ -1,25 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //
 // See ../README.md for scopes and options. Git controls are opt-in.
-import { actions, parseArguments } from "./preferences.mjs";
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { parseArguments } from "./preferences.mjs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { homedir, tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { fileURLToPath } from "node:url";
+import { approvalGate, approvalRules, commitHook, copilotHook, generators, gitCommands } from "./render.mjs";
+import { Project } from "./project-state.mjs";
 
-const TEMPLATES = join(dirname(fileURLToPath(import.meta.url)), "..", "templates");
+let project;
 let options, positional;
 try {
   ({ options, positional } = parseArguments(process.argv.slice(2)));
 } catch (error) {
   fail(error.message);
 }
-const GIT_ACTIONS = {
-  commit: ["commit", "cherry-pick", "revert", "am", "commit-tree", "subtree"],
-  push: ["push", "send-pack"], merge: ["merge"], rebase: ["rebase"], pr: [],
-};
-const gitActions = options.approvals.flatMap(key => GIT_ACTIONS[key]);
+const gitActions = gitCommands(options);
 const ASK_PATTERNS = gitActions.flatMap(name => [`git ${name} *`, `git * ${name} *`]);
 if (options.approvals.includes("pr")) ASK_PATTERNS.push("gh pr create *", "gh pr merge *", "glab mr create *", "glab mr merge *");
 const ASK_RULES = ["Bash", "PowerShell"].flatMap(tool => ASK_PATTERNS.map(pattern => `${tool}(${pattern})`));
@@ -33,9 +30,9 @@ function fail(message) {
 
 const results = [];
 const report = (status, path, note = "") => results.push({ status, path, note });
-const template = (name) => readFileSync(join(TEMPLATES, name), "utf8").replace(/\r\n/g, "\n");
 
-function write(path, content) {
+function write(path, content, executable) {
+  if (project) return project.setup(path, content, options, executable);
   if (options.dryRun) return;
   mkdirSync(dirname(path), { recursive: true });
   writeFileSync(path, content);
@@ -45,10 +42,10 @@ function placeFile(root, name, content, { executable = false } = {}) {
   const path = join(root, name);
   name = path;
   if (!existsSync(path)) {
-    write(path, content);
-    if (executable && !options.dryRun) chmodSync(path, 0o755);
+    write(path, content, executable);
     report("create", name);
   } else if (readFileSync(path, "utf8").replace(/\r\n/g, "\n") === content) {
+    if (options.adopt) project.adopt(path, content, options);
     report("ok", name);
   } else {
     report("differs", name, "left alone; compare with the plugin's template");
@@ -135,7 +132,7 @@ function enableCommitCheck(root) {
   if (git(root, "rev-parse", "--show-prefix") !== "") return report("differs", label, "run from the repository root");
   const current = git(root, "config", "--get", "core.hooksPath");
   if (current === ".githooks") return report("ok", label);
-  if (current) return report("differs", label, `already set to ${current}; call .githooks/commit-msg from there`);
+  if (current !== undefined) return report("differs", label, `already set to ${current}; call .githooks/commit-msg from there`);
   const extra = (existsSync(join(root, ".githooks")) ? readdirSync(join(root, ".githooks")) : []).filter(file => file !== "commit-msg");
   if (extra.length) return report("differs", label, "review other .githooks files before activation");
   const hooksDir = resolve(root, git(root, "rev-parse", "--git-path", "hooks"));
@@ -143,31 +140,14 @@ function enableCommitCheck(root) {
   if (existing.length) {
     return report("differs", label, `.git/hooks already has ${existing.join(", ")}, which this setting would switch off`);
   }
-  if (!options.dryRun && git(root, "config", "core.hooksPath", ".githooks") === undefined) {
-    return report("FAILED", label, "could not enable hooks");
-  }
+  if (options.adopt) return;
+  project.queue(label, ".githooks");
   report("create", label, "set to .githooks for this clone");
-}
-
-function copilotHook(scriptPath) {
-  const hook = { type: "command", command: `node "${scriptPath}"`, timeoutSec: 15 };
-  return `${JSON.stringify({ version: 1, hooks: { preToolUse: [hook] } }, null, 2)}\n`;
-}
-
-function approvalRules() {
-  const [base, gitPart, prPart] = template("approval.rules").split(/^# group (?:options|pr)\n/m);
-  const header = base.slice(0, base.indexOf("prefix_rule"));
-  return (gitActions.length ? base.replace("{{GIT_ACTIONS}}", JSON.stringify(gitActions)) +
-    (options.approvals.length === actions.length ? gitPart : "") : header) +
-    (options.approvals.includes("pr") ? prPart : "");
 }
 
 function installAgentFiles(root, { machine = false, setup = false, controls = false } = {}) {
   const approvals = controls && options.approvals.length > 0;
-  const source = template("approval-gate.mjs");
-  const marker = /^const enabled = new Set\(.*\);$/m;
-  if (!marker.test(source)) fail("Missing approval selection in template");
-  const gate = source.replace(marker, "const enabled = new Set(" + JSON.stringify(options.approvals) + ");");
+  const gate = approvalGate(options);
   const home = (env, name) => machine ? process.env[env] || join(homedir(), name) : join(root, name);
   if (options.agents.includes("claude") && (setup || approvals || (controls && !machine && !options.keepAttribution))) {
     const dir = home("CLAUDE_CONFIG_DIR", ".claude");
@@ -180,7 +160,7 @@ function installAgentFiles(root, { machine = false, setup = false, controls = fa
     });
   }
   if (approvals && options.agents.includes("codex")) {
-    placeFile(home("CODEX_HOME", ".codex"), machine ? "rules/kickoff-approval.rules" : "rules/approval.rules", approvalRules());
+    placeFile(home("CODEX_HOME", ".codex"), machine ? "rules/kickoff-approval.rules" : "rules/approval.rules", approvalRules(options));
   }
   if (approvals && options.agents.includes("copilot")) {
     const dir = home("COPILOT_HOME", ".github");
@@ -193,11 +173,25 @@ function installAgentFiles(root, { machine = false, setup = false, controls = fa
 
 function scaffoldProject(root, setup) {
   if (!existsSync(root)) fail(`No such folder: ${root}`);
+  project = new Project(root, report);
+  if (options.adopt && project.original) throw Error("Metadata already exists. Use update.");
+  if (options.adopt) {
+    for (const [name, render] of Object.entries(generators)) {
+      if (name === "CLAUDE.md" ? !setup || !options.agents.includes("claude") : !options.git) continue;
+      if (name === ".githooks/commit-msg") {
+        if (!options.format) continue;
+      } else if (name !== "CLAUDE.md") {
+        const agent = name.startsWith(".claude/") ? "claude" : name.startsWith(".github/") ? "copilot" : "codex";
+        if (!options.agents.includes(agent) || !options.approvals.length) continue;
+      }
+      const path = project.path(name);
+      if (existsSync(path)) placeFile(root, name, render(options));
+    }
+    return;
+  }
   if (options.git && options.ignore) addLines(root, ".gitignore", [".env", ".env.*", "!.env.example", ".claude/settings.local.json", "CLAUDE.local.md"]);
   if (options.git && options.format) {
-    const content = template("commit-msg").replace("{{TYPES}}", options.types.join("|"))
-      .replace("{{SINGLE_LINE}}", options.singleLine ? "yes" : "no")
-      .replace("{{COAUTHORS}}", options.keepAttribution ? "yes" : "no");
+    const content = commitHook(options);
     if (placeFile(root, ".githooks/commit-msg", content, { executable: true }) !== false) {
       addLines(root, ".gitattributes", [".githooks/* text eol=lf"]);
       enableCommitCheck(root);
@@ -241,11 +235,23 @@ function verifyCommitCheck(root) {
 }
 
 const [scope, target] = positional;
-if (["project", "git"].includes(scope) && target) scaffoldProject(resolve(target), scope === "project");
-else if (scope === "machine" && !target) installAgentFiles(null, { machine: true, controls: true });
-else if (scope === "verify" && target) verifyCommitCheck(resolve(target));
-else fail("Usage: scaffold.mjs project|git <dir> [options] | preferences show|save|reset | machine --approvals <list> | verify <dir>");
+try {
+  if (["project", "git"].includes(scope) && target) {
+    scaffoldProject(resolve(target), scope === "project");
+    project.finish(options);
+  } else if (["update", "rollback", "remove"].includes(scope) && target) {
+    project = new Project(resolve(target), report);
+    if (scope === "update") {
+      project.update();
+      project.finish(options);
+    } else project.undo(scope === "remove", options);
+  } else if (scope === "machine" && !target) installAgentFiles(null, { machine: true, controls: true });
+  else if (scope === "verify" && target) verifyCommitCheck(resolve(target));
+  else fail("Usage: scaffold.mjs project|git <dir> [options] | preferences show|save|reset | machine --approvals <list> | verify <dir> | update|rollback|remove <dir> [--apply <preview-id>]");
+} catch (error) {
+  report("FAILED", error.message);
+}
 
 if (results.some(({ status }) => status === "FAILED")) process.exitCode = 1;
-console.log(options.dryRun ? "Dry run, nothing written:" : "Done:");
+console.log(process.exitCode ? "Failed:" : options.dryRun ? "Dry run, nothing written:" : "Done:");
 for (const { status, path, note } of results) console.log(`  ${status.padEnd(8)} ${path}${note ? `  (${note})` : ""}`);

@@ -1,7 +1,7 @@
 // Run from the plugin folder: node --test tests/enforcement.test.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, symlinkSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { after, test } from "node:test";
@@ -341,14 +341,181 @@ test("legacy approval lists retain omissions and multiple pending choices must a
   assert.ok(!existsSync(join(root, ".gitignore")));
 });
 
-test("both hosts share four skills without an automatic installation hook", () => {
+test("both hosts share maintenance skills without an automatic installation hook", () => {
   const manifest = folder => JSON.parse(readFileSync(join(plugin, folder, "plugin.json")));
   const claude = manifest(".claude-plugin");
   const codex = manifest(".codex-plugin");
   assert.equal(claude.version, codex.version);
   assert.equal(claude.description, codex.description);
   assert.ok(!claude.hooks && !codex.hooks && !existsSync(join(plugin, "hooks/hooks.json")));
-  for (const name of ["setup", "git", "machine", "check"]) {
+  for (const name of ["setup", "git", "machine", "check", "update", "rollback", "remove"]) {
     assert.ok(existsSync(join(plugin, codex.skills, name, "SKILL.md")));
   }
+});
+
+const metadata = ".kickoff/project.json";
+const contents = (root, path) => readFileSync(join(root, path), "utf8");
+function preview(scope, root, script = scaffold, options = {}) {
+  const result = run([script, scope, root], options);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  const id = /--apply ([a-f0-9]{20})/.exec(result.stdout)?.[1];
+  assert.ok(id, result.stdout);
+  return [script, scope, root, "--apply", id];
+}
+function apply(args, options) {
+  const result = run(args, options);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+}
+
+test("metadata records project choices without shared contents or personal paths", () => {
+  const root = tempFolder();
+  mkdirSync(join(root, ".claude"));
+  writeFileSync(join(root, ".claude/settings.json"), '{"model":"private-custom-setting"}');
+  const args = [scaffold, "project", root, "--agents", "claude,codex", "--git", "--no-format", "--approvals", "push"];
+  apply([...args, "--dry-run"]);
+  assert.ok(!existsSync(join(root, ".kickoff")));
+  apply(args);
+  const text = contents(root, metadata);
+  const state = JSON.parse(text);
+  assert.equal(state.schema, 1);
+  assert.equal(state.configurations.length, 1);
+  assert.deepEqual(state.configurations[0].approvals, ["push"]);
+  assert.match(state.files[".codex/rules/approval.rules"].sha256, /^[a-f0-9]{64}$/);
+  assert.ok(!text.includes("private-custom-setting") && !text.includes(JSON.stringify(root).slice(1,-1)));
+  apply(args);
+  assert.equal(contents(root, metadata), text);
+  assert.doesNotMatch(run([scaffold, "update", root]).stdout, /--apply/);
+  const empty = tempFolder();
+  apply([scaffold, "project", empty, "--agents", "codex"]);
+  assert.deepEqual(JSON.parse(contents(empty, metadata)).configurations, [{ agents: ["codex"], git: false }]);
+});
+
+test("update uses recorded choices across releases and rollback restores exact bytes", () => {
+  const root = projectWithHook("--types", "story,fix", "--approvals", "push");
+  const next = tempFolder();
+  for (const dir of ["scripts", "templates", ".claude-plugin"]) cpSync(join(plugin, dir), join(next, dir), { recursive: true });
+  const script = join(next, "scripts/scaffold.mjs");
+  const old = contents(root, metadata);
+  const oldHook = contents(root, ".githooks/commit-msg");
+  const manifest = JSON.parse(contents(next, ".claude-plugin/plugin.json"));
+  manifest.version = "1.2.3";
+  writeFileSync(join(next, ".claude-plugin/plugin.json"), JSON.stringify(manifest));
+  writeFileSync(join(next, "templates/commit-msg"), contents(next, "templates/commit-msg") + "# updated\n");
+  writeFileSync(join(next, "templates/approval.rules"), contents(next, "templates/approval.rules") + "# updated\n");
+  const custom = join(root, ".github/hooks/approval-gate.mjs");
+  writeFileSync(custom, "// local changes");
+  const args = preview("update", root, script);
+  assert.equal(contents(root, metadata), old);
+  assert.equal(contents(root, ".githooks/commit-msg"), oldHook);
+  assert.match(run([script, "update", root]).stdout, /custom.*approval-gate/);
+  apply(args);
+  assert.equal(JSON.parse(contents(root, metadata)).version, "1.2.3");
+  assert.match(contents(root, ".githooks/commit-msg"), /types='story\|fix'[\s\S]*# updated/);
+  assert.equal(readFileSync(custom, "utf8"), "// local changes");
+  assert.equal(run([script, "verify", root]).status, 0);
+  assert.doesNotMatch(contents(root, ".codex/rules/approval.rules"), /"commit"/);
+  assert.doesNotMatch(run([script, "update", root]).stdout, /--apply/);
+  apply(preview("rollback", root, script));
+  assert.equal(contents(root, metadata), old);
+  assert.equal(contents(root, ".githooks/commit-msg"), oldHook);
+  assert.equal(readFileSync(custom, "utf8"), "// local changes");
+});
+
+test("removal restores merged settings and Git config and protects later user edits", () => {
+  const root = tempFolder();
+  git(root, "init", "-q");
+  const settings = '{"model":"local","permissions":{"ask":["Bash(custom *)"]}}';
+  mkdirSync(join(root, ".claude"));
+  writeFileSync(join(root, ".claude/settings.json"), settings);
+  writeFileSync(join(root, ".gitignore"), "private");
+  writeFileSync(join(root, "AGENTS.md"), "owned by user");
+  apply([scaffold, "project", root, "--no-git"]);
+  apply([scaffold, "git", root]);
+  const args = preview("remove", root);
+  const file = join(root, ".gitignore");
+  const generated = readFileSync(file, "utf8");
+  writeFileSync(file, generated + "manual\n");
+  assert.notEqual(run(args).status, 0);
+  assert.ok(existsSync(join(root, ".githooks/commit-msg")));
+  assert.match(contents(root, ".gitignore"), /manual/);
+  writeFileSync(file, generated);
+  writeFileSync(join(root, ".githooks/pre-push"), "manual");
+  assert.notEqual(run(args).status, 0);
+  rmSync(join(root, ".githooks/pre-push"));
+  apply(args);
+  assert.equal(contents(root, ".gitignore"), "private");
+  assert.equal(contents(root, ".claude/settings.json"), settings);
+  assert.equal(contents(root, "AGENTS.md"), "owned by user");
+  assert.notEqual(git(root, "config", "--local", "--get", "core.hooksPath").status, 0);
+  for (const path of [metadata, "CLAUDE.md", ".githooks/commit-msg", ".claude/hooks/approval-gate.mjs"]) {
+    assert.ok(!existsSync(join(root, path)), path);
+  }
+});
+
+test("legacy adoption never claims custom scripts or removes previously existing files", () => {
+  const root = tempFolder();
+  writeFileSync(join(root, "CLAUDE.md"), "@AGENTS.md\n");
+  mkdirSync(join(root, ".githooks"));
+  writeFileSync(join(root, ".githooks/commit-msg"), "custom");
+  assert.notEqual(run([scaffold, "update", root]).status, 0);
+  const args = [scaffold, "project", root, "--git", "--adopt"];
+  apply([...args, "--dry-run"]);
+  assert.ok(!existsSync(join(root, metadata)));
+  apply(args);
+  assert.deepEqual(Object.keys(JSON.parse(contents(root, metadata)).files), ["CLAUDE.md"]);
+  assert.ok(!existsSync(join(root, ".gitignore")));
+  const options = { env: { ...process.env, KICKOFF_HOME: tempFolder() } };
+  assert.notEqual(run([scaffold, "remove", root], options).status, 0);
+  const undo = preview("remove", root);
+  assert.notEqual(run([...undo.slice(0, -1), "00000000000000000000"]).status, 0);
+  apply(undo);
+  assert.equal(contents(root, "CLAUDE.md"), "@AGENTS.md\n");
+  assert.equal(contents(root, ".githooks/commit-msg"), "custom");
+});
+
+test("untrusted metadata and linked directories cannot redirect writes", () => {
+  const root = tempFolder();
+  const outside = tempFolder();
+  symlinkSync(outside, join(root, ".claude"), "junction");
+  assert.notEqual(run([scaffold, "project", root, "--no-git"]).status, 0);
+  assert.ok(!existsSync(join(outside, "settings.json")));
+  const other = tempFolder();
+  apply([scaffold, "project", other]);
+  const state = JSON.parse(contents(other, metadata));
+  state.files["../other"] = state.files["CLAUDE.md"];
+  writeFileSync(join(other, metadata), JSON.stringify(state));
+  assert.notEqual(run([scaffold, "update", other]).status, 0);
+});
+
+test("failure after file creation restores the previous files and leaves no project record", () => {
+  const root = tempFolder();
+  git(root, "init", "-q");
+  writeFileSync(join(root, ".gitignore"), "original");
+  writeFileSync(join(root, ".git/config.lock"), "busy");
+  const result = run([scaffold, "project", root, "--git"]);
+  assert.notEqual(result.status, 0, result.stdout);
+  assert.equal(contents(root, ".gitignore"), "original");
+  for (const name of [metadata, ".gitattributes", ".githooks/commit-msg", "CLAUDE.md"]) {
+    assert.ok(!existsSync(join(root, name)), name);
+  }
+  assert.equal(contents(root, ".git/config.lock"), "busy");
+});
+
+test("re-enabling hooks can be rolled back separately from the original setup", () => {
+  const root = projectWithHook();
+  git(root, "config", "--unset", "core.hooksPath");
+  const original = contents(root, metadata);
+  apply([scaffold, "project", root, "--git"]);
+  apply(preview("rollback", root));
+  assert.equal(contents(root, metadata), original);
+  assert.notEqual(git(root, "config", "--local", "--get", "core.hooksPath").status, 0);
+});
+
+test("recovery history is kept outside the project", () => {
+  const root = tempFolder();
+  const env = { ...process.env, KICKOFF_HOME: join(root, "local") };
+  const result = run([scaffold, "project", root, "--no-git"], { env });
+  assert.notEqual(result.status, 0);
+  assert.ok(!existsSync(join(root, "local")));
+  assert.ok(!existsSync(join(root, "CLAUDE.md")));
 });

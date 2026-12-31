@@ -32,7 +32,7 @@ const defaults = {
   approvals: policy(actions),
 };
 
-function validate(values) {
+export function validate(values) {
   if (!values || typeof values !== "object" || Array.isArray(values)) throw Error("Expected a preferences object");
   for (const [key, value] of Object.entries(values)) {
     if (!Object.hasOwn(defaults, key)) throw Error("Unknown preference: " + key);
@@ -47,10 +47,19 @@ function validate(values) {
 }
 
 export function parseArguments(argv) {
+  if (["update", "rollback", "remove"].includes(argv[0])) {
+    const [scope, target, flag, token] = argv;
+    if (!target || target.startsWith("--") || argv.length > 4 ||
+        !(argv.length === 2 || (argv.length === 3 && flag === "--dry-run") ||
+          (argv.length === 4 && flag === "--apply" && /^[a-f0-9]{20}$/.test(token)))) {
+      throw Error("Use " + scope + " <folder> [--dry-run | --apply <preview-id>]");
+    }
+    return { positional: [scope, target], options: { approvals: [], dryRun: !token, token: token ?? "" } };
+  }
   const positional = [];
   const overrides = {};
   const choices = {};
-  let dryRun = false;
+  let dryRun = false, adopt = false;
   const switches = {
     "--git": ["git", true], "--no-git": ["git", false],
     "--format": ["format", true], "--no-format": ["format", false],
@@ -60,7 +69,8 @@ export function parseArguments(argv) {
   };
   for (let i = 0; i < argv.length; i++) {
     const arg = argv[i];
-    if (arg === "--dry-run") dryRun = true;
+    if (arg === "--adopt") adopt = true;
+    else if (arg === "--dry-run") dryRun = true;
     else if (Object.hasOwn(switches, arg)) {
       const [key, value] = switches[arg];
       overrides[key] = value;
@@ -79,7 +89,8 @@ export function parseArguments(argv) {
     else positional.push(arg);
   }
   const [scope, target] = positional;
-  const saved = existsSync(path) && scope !== "verify" && !(scope === "preferences" && target === "reset") ?
+  if (adopt && !["project", "git"].includes(scope)) throw Error("Adoption requires project or git scope");
+  const saved = !adopt && existsSync(path) && scope !== "verify" && !(scope === "preferences" && target === "reset") ?
     validate(JSON.parse(readFileSync(path, "utf8"))) : {};
   const values = validate({ ...defaults, ...saved, ...overrides });
   values.approvals = { ...values.approvals, ...choices };
@@ -107,5 +118,5 @@ export function parseArguments(argv) {
   if (scope === "git" && overrides.git === false) throw Error("Use project --no-git to skip Git");
   if (positional.length > 2) throw Error("Unexpected arguments");
   const approvals = actions.filter(action => values.approvals[action] === "always");
-  return { positional, options: { ...values, approvals, dryRun, git: scope === "git" || values.git } };
+  return { positional, options: { ...values, approvals, dryRun, adopt, git: scope === "git" || values.git } };
 }

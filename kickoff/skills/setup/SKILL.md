@@ -49,6 +49,8 @@ node "ROOT/scripts/scaffold.mjs" project "<project folder>" --agents <list> --no
 
 For agreed Git controls replace --no-git with --git and the selected options. Shared instructions live in AGENTS.md. Import them from CLAUDE.md only if using Claude.
 
+Include .kickoff/project.json and the private history under KICKOFF_HOME (default ~/.kickoff) in the proposal. Explain that local recovery copies may contain previous settings. Only script-managed changes can be rolled back. Handwritten instructions and git init are outside recovery. For existing recorded templates use the update skill to upgrade them. Never erase a conflicting file to force installation.
+
 Then show the user, in one message:
 
 - the full draft of `AGENTS.md`, following `ROOT/skills/setup/references/agents-md.md`

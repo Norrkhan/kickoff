@@ -53,6 +53,34 @@ With unresolved choices the script stops before writing, including during previe
 
 The commit group includes cherry-pick, revert, am, commit-tree and subtree. Push includes send-pack. The pr group covers pull and merge request writes, including merging a PR. The merge group covers local git merge. Claude and Copilot also check some connector operations and repository creation with push controls. Ambiguous API writes may prompt for any enabled group.
 
+## Project maintenance in 0.4
+
+Use `/kickoff:update`, `/kickoff:rollback` or `/kickoff:remove` in Claude Code, or select the corresponding Kickoff skill in Codex. The script previews by default. Review the operation, then pass the exact ID returned by that preview to apply it.
+
+```sh
+node scripts/scaffold.mjs update ./example --dry-run
+node scripts/scaffold.mjs update ./example --apply <preview-id>
+node scripts/scaffold.mjs rollback ./example
+node scripts/scaffold.mjs remove ./example
+```
+
+- **Setup** writes `.kickoff/project.json` with the schema, plugin version, selected project options and SHA-256 fingerprints of the files it manages. Each file references its configuration so separate Git and project runs can coexist. Only generated or merged files and explicitly adopted templates are registered. Review this file with your team before committing it. It contains no backups or machine paths.
+- **Update** renders dedicated templates with recorded choices, independent of the current personal defaults. It skips missing and edited files. Shared settings, ignore entries and attributes are reported for manual review. A file's recorded version can differ from the latest run. Review the project and any executable hook changes before approval, especially in a fresh clone.
+- **Rollback** undoes the last local setup, adoption or update. **Remove** restores the starting state across the entire local history. Both check exact contents first. A conflict aborts the operation. Later edits must be reconciled manually. Use the guided [selective removal steps](skills/git/controls.md) for individual controls. Empty directories can remain.
+- **Recovery** covers script writes and local hooksPath changes. It excludes git init, handwritten AGENTS.md, optional files created by the agent, personal preferences and global settings. New or unrelated hooks may prevent restoring hooksPath. The commands never reset Git history.
+
+### Older projects and other clones
+
+If there is no metadata, first inspect the existing setup. Pass matching project options explicitly. For example, preview a project with Claude and Codex and approval only for pushes.
+
+```sh
+node scripts/scaffold.mjs project ./example --adopt --git --agents claude,codex --approvals push --dry-run
+```
+
+After reviewing the list, repeat without --dry-run. Adoption ignores personal preferences and registers only matching dedicated templates, leaving their contents untouched. Nonmatching legacy versions and shared files need a manual comparison. Use the git scope instead of project for Git-only adoption.
+
+Recovery data lives under `~/.kickoff/history/` or `KICKOFF_HOME/history/`, keyed by the local project path. Keep it private and outside the project. It can contain original settings, including secrets. Moving or cloning a project does not transfer recovery history. Without that history Kickoff cannot safely remove earlier installations. A fresh clone can still update tracked templates and roll back its own updates. If interrupted during a write, preserve the local .lock file for manual recovery and inspect the project before retrying.
+
 ## Verification and migration
 
 When using the commit hook, review existing hooks before setting `git config core.hooksPath .githooks` in each fresh clone. Preserve an existing hooks path and integrate checks manually if needed. Run `node scripts/scaffold.mjs verify ./example` only with trusted hooks. Git's own merge subjects are allowed.

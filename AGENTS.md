@@ -10,14 +10,14 @@ This repository is public. Keep personal details, local paths and real project n
 
 - `kickoff/skills/` holds the interview and the judgement. `kickoff/scripts/scaffold.mjs` writes the files that are identical in every project. Put anything that should never vary in the script, not in a skill.
 - `kickoff/templates/approval-gate.mjs` is copied into project or user settings for Claude and Copilot only when requested. Installing the plugin must never register a hook. It must stay a single file that uses only Node built-ins and understands both Claude's and Copilot's input.
-- The list of gated actions is written three times, because each agent needs its own format: `approval-gate.mjs`, `ASK_PATTERNS` in `scaffold.mjs`, and `templates/approval.rules`. When you change one, review the other two.
-- `kickoff/templates/commit-msg` runs under plain `sh` on every system, so avoid bash-only syntax. `scaffold.mjs` fills in `{{TYPES}}`, `{{SINGLE_LINE}}` and `{{COAUTHORS}}`, and its `verify` command reads the `types='...'` line.
-- Changing a template does not change projects that were already set up. `/kickoff:check` reports their files as `differs`.
+- The list of gated actions is written three times, because each agent needs its own format: `approval-gate.mjs`, `gitCommands` in `render.mjs` and `ASK_PATTERNS` in `scaffold.mjs`, and `templates/approval.rules`. When you change one, review the other two.
+- `kickoff/templates/commit-msg` runs under plain `sh` on every system, so avoid bash-only syntax. `render.mjs` fills in `{{TYPES}}`, `{{SINGLE_LINE}}` and `{{COAUTHORS}}`, and its `verify` command reads the `types='...'` line.
+- Changing a template does not change projects that were already set up. `/kickoff:update` compares registered templates using the project metadata. Keep backups and local paths out of that metadata.
 - This repository uses the plugin's own setup. `.githooks/commit-msg`, `.codex/rules/approval.rules` and `.github/hooks/` are copies made by `scaffold.mjs`, so edit the files in `kickoff/templates/` instead. To refresh a copy, delete it and run `node kickoff/scripts/scaffold.mjs project . --git --approvals all --format --single-line --no-attribution --agents claude,codex,copilot` after previewing with `--dry-run` and isolating `KICKOFF_HOME`.
 
 ## Behaviour to keep
 
-- `scaffold.mjs` never overwrites a file. It merges JSON settings, appends missing lines, and reports anything else as `differs`.
+- Normal setup never replaces an existing template. Only explicit maintenance operations with a reviewed preview ID can replace or restore tracked files. Setup merges JSON settings, appends missing lines, and reports anything else as `differs`.
 - When the approval check cannot read its input, it asks. It prints nothing for commands that are not gated, so the agent's normal permissions apply.
 - Setup writes nothing until the user agrees.
 - The plugin is GPL-3.0-or-later, but `kickoff/templates/` and everything written into a user's project is 0BSD, so setup never affects a project's own license. Keep code that gets copied into projects in `templates/`.
