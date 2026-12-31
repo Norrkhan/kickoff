@@ -33,12 +33,15 @@ In Claude Code run a command below. In Codex select the corresponding Kickoff sk
 | `/kickoff:setup` | setup | Draft project instructions and offer optional Git setup |
 | `/kickoff:git` | git | Inspect, configure or remove Git controls in one project |
 | `/kickoff:machine` | machine | Remember preferences or separately manage global approval rules |
-| `/kickoff:check` | check | Audit an existing setup against its intended policy |
+| `/kickoff:doctor` | doctor | Diagnose the environment, plugin versions, CLI discovery and hook activation |
+| `/kickoff:check` | check | Audit instructions, references and configured protections by severity |
 | `/kickoff:update` | update | Preview template upgrades or register matching legacy files |
 | `/kickoff:rollback` | rollback | Undo the last recorded operation in this clone |
 | `/kickoff:remove` | remove | Reverse all recorded project changes with conflict checks |
 
-Version 0.4 stores shareable project metadata in `.kickoff/project.json`. Recovery copies stay in the user's private Kickoff directory. Review the preview before applying an update or undo.
+Kickoff stores shareable project metadata in `.kickoff/project.json`. Recovery copies stay in the user's private Kickoff directory. Review the preview before applying an update or undo.
+
+Both diagnostic commands are read-only. To run the static checks directly from the repository root, use `node kickoff/scripts/diagnostics.mjs doctor .` or `node kickoff/scripts/diagnostics.mjs check . --json`.
 
 See the [guide](kickoff/README.md) for examples, scopes, limitations and migration instructions.
 

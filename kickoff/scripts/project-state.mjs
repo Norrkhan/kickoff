@@ -11,7 +11,7 @@ const manifest = ".kickoff/project.json";
 const hookPath = "git config core.hooksPath";
 const paths = new Set([...Object.keys(generators), ".gitignore", ".gitattributes", ".claude/settings.json"]);
 const hash = text => createHash("sha256").update(text).digest("hex");
-const fingerprint = text => hash(text.replace(/\r\n/g, "\n"));
+export const fingerprint = text => hash(text.replace(/\r\n/g, "\n"));
 const json = value => JSON.stringify(value, null, 2) + "\n";
 const stat = path => lstatSync(path, { throwIfNoEntry: false });
 const record = value => value && typeof value === "object" && !Array.isArray(value);
@@ -40,7 +40,7 @@ function replace(path, text, mode) {
   }
 }
 
-function parseState(text) {
+export function parseState(text) {
   if (text === null) return { schema: 1, version, configurations: [], files: {} };
   const state = JSON.parse(text);
   if (state?.schema !== 1 || !semver(state.version) || !record(state.files) || !Array.isArray(state.configurations) ||

@@ -7,9 +7,26 @@ Use the [installation instructions](../README.md) from the repository checkout. 
 - **setup** inspects a folder, asks about the project, shows an AGENTS.md draft and waits for agreement. Claude projects get a CLAUDE.md import and secret-read restrictions. Git is off on first use.
 - **git** manages one project's Git settings independently. Ask for status, a change or guided removal. You can configure approvals without a commit hook or enforce commit conventions without approvals.
 - **machine** remembers defaults for future setup interviews. Installing global approval settings is a separate, explicit choice. No global commit format or attribution change is applied.
-- **check** compares files and instructions with project intent. Optional files may be absent. Check respects existing exceptions.
+- **doctor** checks the runtime, personal preference format, launcher discovery, plugin versions and hook configuration.
+- **check** reviews instruction quality and project protections. It respects intentional omissions and separates evidence from suggestions.
 
-In Claude Code use `/kickoff:setup`, `/kickoff:git`, `/kickoff:machine` and `/kickoff:check`. In Codex select the skill under Kickoff. Example prompts include “Use Kickoff machine to remember Claude and Codex, with Git off” and “Use Kickoff git to ask only before pushing in this repository.”
+In Claude Code use `/kickoff:setup`, `/kickoff:git`, `/kickoff:machine`, `/kickoff:doctor` and `/kickoff:check`. In Codex select the skill under Kickoff. Example prompts include “Use Kickoff machine to remember Claude and Codex, with Git off” and “Use Kickoff git to ask only before pushing in this repository.”
+
+## Read-only diagnostics in 0.5
+
+Run `/kickoff:doctor` for problems specific to the machine or clone. Use `/kickoff:check` for an audit of project guidance. In Codex select the corresponding Kickoff skill. Both skills start with an offline script. From the plugin folder:
+
+```sh
+node scripts/diagnostics.mjs doctor ./example
+node scripts/diagnostics.mjs check ./example --json
+```
+
+The folder defaults to the current directory. Both accept --json. Reports contain version, mode, severity counts and findings with stable codes, messages and optional file and line numbers. Exit 0 means no critical findings or warnings, 1 means at least one critical finding or warning, and 2 means invalid usage or an incomplete run. Review items and tips do not fail a check.
+
+- Doctor inspects the current process PATH, Node, Git, selected and optional launchers, preferences, package manifests and matching cache entries. It excludes launchers inside the inspected project. A different terminal can have a different PATH. Only the skill checks host listings where available. Cache presence alone cannot prove activation.
+- Both inspect recorded file fingerprints, the effective commit hook path and references to approval scripts. They use Node syntax checking on approval scripts via stdin and look for Codex prompt rules. No project hook, installer, test command or Git write runs during the static checks. A path match cannot prove that a live approval prompt will appear.
+- Check examines AGENTS.md, CLAUDE.md, .claude/CLAUDE.md and .github/copilot-instructions.md. It flags possible exposed credentials without echoing lines, local links, missing npm scripts and script paths, possible English or Spanish approval conflicts, repeated instructions and verification gaps. The skill reviews these signals against project context, nested instructions and CI before recommending changes.
+- Linked files and files over 1 MiB are skipped. Heuristics can miss issues or flag examples. Inspect possible secrets privately. The scanner is not an exhaustive secret detector. For an older project, missing metadata is informational.
 
 ## Preferences and previews
 

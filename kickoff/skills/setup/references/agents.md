@@ -18,11 +18,15 @@ When selected, the commit message check is a git hook, so it applies to every ag
 - Copilot: https://docs.github.com/en/copilot/reference/custom-instructions-support and https://docs.github.com/en/copilot/reference/hooks-configuration
 - Copilot in VS Code: https://code.visualstudio.com/docs/agent-customization/hooks
 
+## Diagnostics
+
+Use the host's installed plugin listing to confirm the active Kickoff version. Check local CLI help for available flags. Cache folders are implementation details and may be stale or absent. The Codex marketplace filter used by doctor was checked in local CLI help and is not confirmed across releases. Do not run real commits during a read-only audit.
+
 ## Limits to tell the user about
 
 **Claude Code.** Ask rules prompt in every permission mode except `dontAsk`, which refuses the action instead. `claude -p` also refuses, because nobody can answer.
 
-**Codex.** Rules are marked experimental and load only once the project is trusted. The docs do not say whether the desktop app and IDE extension use them, how they behave on Windows PowerShell, or what happens when approvals are turned off. Test with `codex execpolicy check --pretty --rules .codex/rules/approval.rules -- git commit -m "feat: x"`, then with one real commit.
+**Codex.** Rules are marked experimental and load only once the project is trusted. The docs do not say whether the desktop app and IDE extension use them, how they behave on Windows PowerShell, or what happens when approvals are turned off. Test with `codex execpolicy check --pretty --rules .codex/rules/approval.rules -- git commit -m "feat: x"`. A matching rule alone does not confirm a live prompt.
 
 **Copilot.** The hook needs Node.js. In VS Code it runs for sessions whose target is Copilot, in a trusted workspace. The cloud agent and autopilot mode cannot ask, so they refuse gated actions. The cloud agent therefore cannot deliver work under the standard approval rule. If the user wants to use it, agree an exception with them first.
 

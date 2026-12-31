@@ -348,7 +348,7 @@ test("both hosts share maintenance skills without an automatic installation hook
   assert.equal(claude.version, codex.version);
   assert.equal(claude.description, codex.description);
   assert.ok(!claude.hooks && !codex.hooks && !existsSync(join(plugin, "hooks/hooks.json")));
-  for (const name of ["setup", "git", "machine", "check", "update", "rollback", "remove"]) {
+  for (const name of ["setup", "git", "machine", "check", "update", "rollback", "remove", "doctor"]) {
     assert.ok(existsSync(join(plugin, codex.skills, name, "SKILL.md")));
   }
 });
@@ -518,4 +518,130 @@ test("recovery history is kept outside the project", () => {
   assert.notEqual(result.status, 0);
   assert.ok(!existsSync(join(root, "local")));
   assert.ok(!existsSync(join(root, "CLAUDE.md")));
+});
+
+const diagnostics = join(plugin, "scripts/diagnostics.mjs");
+function diagnose(mode, root, overrides = {}) {
+  const home = tempFolder();
+  const env = { ...process.env, KICKOFF_HOME: home, CLAUDE_CONFIG_DIR: join(home, "claude"),
+    CODEX_HOME: join(home, "codex"), ...overrides };
+  const result = run([diagnostics, mode, root, "--json"], { env });
+  assert.ok([0, 1].includes(result.status), result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.mode, mode);
+  assert.equal(result.status, report.summary.warning || report.summary.critical ? 1 : 0);
+  return { ...report, codes: report.findings.map(item => item.code) };
+}
+
+test("doctor distinguishes unavailable optional agents and invalid preferences without writing", () => {
+  const root = tempFolder();
+  const home = tempFolder();
+  writeFileSync(join(home, "preferences.json"), '{"agents":["codex"]}');
+  const report = diagnose("doctor", root, { KICKOFF_HOME: home, PATH: "" });
+  assert.ok(report.codes.includes("preferences.valid"));
+  assert.equal(report.findings.find(item => item.code === "path.copilot").severity, "info");
+  assert.equal(report.findings.find(item => item.code === "path.codex").severity, "review");
+  assert.ok(report.codes.includes("git.path"));
+  assert.equal(report.summary.critical + report.summary.warning, 0);
+  assert.ok(!existsSync(join(root, ".kickoff")) && !existsSync(join(home, "history")));
+  writeFileSync(join(home, "preferences.json"), '{"agents":["private-agent-name"]}');
+  const invalid = diagnose("doctor", root, { KICKOFF_HOME: home });
+  assert.ok(invalid.codes.includes("preferences.invalid"));
+  assert.ok(!JSON.stringify(invalid).includes("private-agent-name"));
+  assert.ok(!diagnose("check", root, { KICKOFF_HOME: home }).codes.includes("preferences.invalid"));
+});
+
+test("doctor checks hook activation without executing any project files", () => {
+  const root = projectWithHook("--agents", "claude,codex", "--approvals", "push");
+  const original = contents(root, metadata);
+  const result = diagnose("doctor", root);
+  assert.ok(result.codes.includes("hook.path"), JSON.stringify(result));
+  assert.ok(result.codes.includes("approval.reference"));
+  assert.equal(result.summary.critical + result.summary.warning, 0);
+  writeFileSync(join(root, ".githooks/commit-msg"), "#!/bin/sh\ntouch SHOULD_NOT_EXIST\n");
+  assert.ok(diagnose("check", root).codes.includes("managed.custom"));
+  assert.ok(!existsSync(join(root, "SHOULD_NOT_EXIST")));
+  git(root, "config", "--unset", "core.hooksPath");
+  assert.ok(diagnose("doctor", root).codes.includes("hook.inactive"));
+  rmSync(join(root, ".codex/rules/approval.rules"));
+  const broken = diagnose("check", root);
+  assert.equal(broken.findings[0].code, "managed.missing");
+  assert.equal(broken.findings[0].severity, "critical");
+  assert.equal(contents(root, metadata), original);
+  assert.ok(!existsSync(join(root, ".codex/rules/approval.rules")));
+});
+
+test("check locates stale instructions, bilingual conflicts and duplicates without echoing content", () => {
+  const root = tempFolder();
+  const repeated = "This is a repeated instruction long enough to matter in the shared project guidance.";
+  const secret = "sample" + "X".repeat(26);
+  writeFileSync(join(root, "AGENTS.md"), [
+    "Ask for approval before every push.", repeated, "Run `npm run stale` to test.", "[local](missing.md)",
+    "token = " + secret, "node gone.mjs", "node example.mjs", "[external](https://example.com)",
+  ].join("\n"));
+  writeFileSync(join(root, "CLAUDE.md"), "Haz push sin permiso.\n" + repeated);
+  writeFileSync(join(root, "package.json"), '{"scripts":{"test":"node example.mjs"}}');
+  writeFileSync(join(root, "example.mjs"), "throw Error('must never execute')");
+  const report = diagnose("check", root);
+  for (const id of ["secret", "link", "command", "script", "conflict", "duplicate", "import"]) {
+    assert.equal(report.codes.filter(code => code === "instructions." + id).length, 1, id);
+  }
+  assert.equal(report.findings[0].line, 5);
+  assert.equal(report.findings[0].file, "AGENTS.md");
+  for (const text of [secret, repeated, root, "gone.mjs"]) assert.ok(!JSON.stringify(report).includes(text));
+  assert.ok(!run([diagnostics, "check", root]).stdout.includes(secret));
+});
+
+test("check handles intentional omissions, relative imports and scoped references", () => {
+  const root = tempFolder();
+  apply([scaffold, "git", root, "--no-format", "--agents", "codex", "--approvals", "push"]);
+  const report = diagnose("check", root);
+  assert.equal(report.summary.warning + report.summary.critical, 0);
+  assert.ok(!report.codes.includes("instructions.missing"));
+  mkdirSync(join(root, ".claude"));
+  writeFileSync(join(root, ".claude/CLAUDE.md"), "@../AGENTS.md\n[guide](../guide.md)");
+  writeFileSync(join(root, "guide.md"), "ok");
+  writeFileSync(join(root, "AGENTS.md"), "Review the work. Push without approval.");
+  const audit = diagnose("check", root);
+  assert.ok(audit.codes.includes("instructions.policy"));
+  for (const id of ["import", "link", "verification"]) assert.ok(!audit.codes.includes("instructions." + id));
+});
+
+test("diagnostics skip unsafe files, reject invalid metadata and distinguish usage errors", () => {
+  const root = tempFolder();
+  const outside = tempFolder();
+  writeFileSync(join(outside, "CLAUDE.md"), "token=exampleabcdefghijk");
+  symlinkSync(outside, join(root, ".claude"), "junction");
+  mkdirSync(join(root, ".kickoff"));
+  writeFileSync(join(root, metadata), '{"schema":10}');
+  const report = diagnose("check", root);
+  assert.ok(report.codes.includes("file.skipped") && report.codes.includes("metadata.invalid"));
+  assert.ok(!report.codes.includes("instructions.secret"));
+  assert.equal(run([diagnostics, "check", root, "--apply"]).status, 2);
+  assert.equal(run([diagnostics, "doctor", join(root, "missing")]).status, 2);
+});
+
+test("check finds invalid and disconnected agent hooks and can run without Git", () => {
+  const root = tempFolder();
+  apply([scaffold, "project", root, "--git", "--no-format", "--agents", "claude,copilot"]);
+  writeFileSync(join(root, ".claude/settings.json"), "{}");
+  writeFileSync(join(root, ".github/hooks/approval-gate.json"), "{bad");
+  const report = diagnose("check", root, { PATH: "" });
+  assert.ok(report.codes.includes("settings.invalid"));
+  assert.ok(report.codes.includes("approval.unwired"));
+  assert.ok(!report.codes.includes("git.path"));
+});
+
+test("doctor detects broken approval code without running it or exposing syntax errors", () => {
+  const root = tempFolder();
+  apply([scaffold, "git", root, "--no-format"]);
+  const file = join(root, ".claude/hooks/approval-gate.mjs");
+  writeFileSync(file, "process.exit(1);");
+  assert.ok(!diagnose("doctor", root).codes.includes("approval.syntax"));
+  writeFileSync(file, "const privateValue = ;");
+  writeFileSync(join(root, ".codex/rules/approval.rules"), "# removed");
+  const report = diagnose("doctor", root);
+  assert.ok(report.codes.includes("approval.syntax"));
+  assert.ok(report.findings.some(item => item.code === "approval.rules" && item.severity === "warning"));
+  assert.ok(!JSON.stringify(report).includes("privateValue"));
 });
