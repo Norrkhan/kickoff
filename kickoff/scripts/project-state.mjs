@@ -5,11 +5,11 @@ import { lstatSync, mkdirSync, readFileSync, readdirSync, realpathSync, renameSy
 import { homedir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { generators, version } from "./render.mjs";
-import { validate } from "./preferences.mjs";
+import { validate } from "./settings.mjs";
 
 const manifest = ".kickoff/project.json";
 const hookPath = "git config core.hooksPath";
-const paths = new Set([...Object.keys(generators), ".gitignore", ".gitattributes", ".claude/settings.json"]);
+const paths = new Set([...Object.keys(generators), ".gitignore", ".gitattributes", ".claude/settings.json", "AGENTS.md"]);
 const hash = text => createHash("sha256").update(text).digest("hex");
 export const fingerprint = text => hash(text.replace(/\r\n/g, "\n"));
 const json = value => JSON.stringify(value, null, 2) + "\n";

@@ -12,6 +12,57 @@ Use the [installation instructions](../README.md) from the repository checkout. 
 
 In Claude Code use `/kickoff:setup`, `/kickoff:git`, `/kickoff:machine`, `/kickoff:doctor` and `/kickoff:check`. In Codex select the skill under Kickoff. Example prompts include “Use Kickoff machine to remember Claude and Codex, with Git off” and “Use Kickoff git to ask only before pushing in this repository.”
 
+## Profiles and templates in 0.6
+
+Use `/kickoff:profile` and `/kickoff:template` in Claude Code or select the corresponding skill in Codex. Both hosts share the local library in `~/.kickoff/profiles/` and `~/.kickoff/templates/`. KICKOFF_HOME changes the base directory. Keep it outside project folders. Examples below run from the plugin directory. Review previews before repeating without --dry-run.
+
+### Profiles
+
+A profile is a named set of agent and Git choices. Setup inspects top-level file and folder names to suggest candidates. Empty or mixed folders may have zero or multiple matches. You choose whether to use one. The four built-in profiles inherit any setting they do not specify, including personal agents and approvals.
+
+| Built-in | Explicit choices |
+|---|---|
+| development | Enable Git and Conventional Commits |
+| research | Skip Git and disable the commit format check |
+| ttrpg | Enable Git and suggest session, lore, npc, rules, docs, fix and chore as commit types |
+| documentation | Skip Git and disable the commit format check |
+
+```sh
+node scripts/scaffold.mjs profile list
+node scripts/scaffold.mjs profile suggest ./example
+node scripts/scaffold.mjs profile create personal --profile development --agents claude,codex --approval commit=ask --dry-run
+node scripts/scaffold.mjs profile show personal
+node scripts/scaffold.mjs profile edit personal --multiline --dry-run
+node scripts/scaffold.mjs preferences show --profile personal
+node scripts/scaffold.mjs project ./example --profile personal --approval commit=always --dry-run
+node scripts/scaffold.mjs profile remove personal --dry-run
+```
+
+Creating a custom profile takes a snapshot of the effective settings. It stays independent of later preference changes. Use --kind development, research, ttrpg, documentation or general to classify it. A named base supplies the initial kind when available. Built-ins are read-only. Library names start with a lowercase letter, use lowercase letters, digits and hyphens and have a maximum length of 48.
+
+### Templates
+
+A template carries portable Git choices and optional guidance for drafting AGENTS.md. Create one from scratch or export one recorded configuration. If the source has multiple configurations in .kickoff/project.json, inspect them and choose --config 0 for the first, --config 1 for the second and so on. Without metadata use template create.
+
+```sh
+node scripts/scaffold.mjs template create article --profile research --blocks sources,originals,editorial --dry-run
+node scripts/scaffold.mjs template export service ./source --kind development --blocks tests,regression,privacy --dry-run
+node scripts/scaffold.mjs template list
+node scripts/scaffold.mjs template show service
+node scripts/scaffold.mjs preferences show --template service --profile personal
+node scripts/scaffold.mjs template apply service ./destination --profile personal --approval commit=always --dry-run
+node scripts/scaffold.mjs project ./destination --template article --write-guide --dry-run
+node scripts/scaffold.mjs template remove article --dry-run
+```
+
+Export reads only the project record. It transfers Git enablement and, when enabled, format, line count policy, attribution, ignore choices and recognized commit types. An unrecognized type causes the whole type list to be omitted. Review the destination types. Source agent lists, approval decisions, names, paths, files and free text stay behind. The available [guidance blocks](templates/guidance.json) are tests, regression, sources, originals, continuity, spoilers, editorial and privacy. Omit --blocks for configuration alone.
+
+The template skill adapts the draft to the project during the interview. The script prints the draft by default. Optional --write-guide creates the exact English starter only if AGENTS.md is absent and tracks it for rollback. Existing or edited instructions are preserved. Removing a local template or profile leaves projects intact.
+
+### Resolution order
+
+Explicit project flags take priority over a selected profile, followed by the template, personal preferences and built-in defaults. Custom profiles contain complete settings, so combine them with a template when you want the profile's Git rules and the template's guidance. Preview with preferences show and the same selectors. Answer pending ask decisions for that project. Setup records resolved choices without library names. Selectors do not apply to adoption, global installation or maintenance.
+
 ## Read-only diagnostics in 0.5
 
 Run `/kickoff:doctor` for problems specific to the machine or clone. Use `/kickoff:check` for an audit of project guidance. In Codex select the corresponding Kickoff skill. Both skills start with an offline script. From the plugin folder:

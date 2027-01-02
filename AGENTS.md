@@ -8,6 +8,7 @@ This repository is public. Keep personal details, local paths and real project n
 
 ## How the parts connect
 
+- `kickoff/scripts/library.mjs` stores personal profiles and templates. Export only approved fields from recorded configurations. Reusable guidance belongs in `kickoff/templates/guidance.json`. Keep source paths, project text, agent identities and approval decisions out of template exports.
 - `kickoff/scripts/diagnostics.mjs` and `audit.mjs` power doctor and check. Keep diagnostics read-only, avoid running project code and never include raw instruction lines or secrets in reports.
 - `kickoff/skills/` holds the interview and the judgement. `kickoff/scripts/scaffold.mjs` writes the files that are identical in every project. Put anything that should never vary in the script, not in a skill.
 - `kickoff/templates/approval-gate.mjs` is copied into project or user settings for Claude and Copilot only when requested. Installing the plugin must never register a hook. It must stay a single file that uses only Node built-ins and understands both Claude's and Copilot's input.

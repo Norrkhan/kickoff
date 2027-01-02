@@ -18,6 +18,8 @@ Inspect the top level and sample relevant subfolders, excluding generated trees,
 
 The samples show the format, naming and level of detail the user already works in, so use them as your defaults instead of asking. Say briefly what you worked out so the user can correct it.
 
+Run `node "ROOT/scripts/scaffold.mjs" profile suggest "<project folder>"`. Compare the signals with the user's stated purpose. Offer matching profiles or templates as optional starting points, including local entries of kind general if requested. Never select one silently. Respect explicit selections. Read ROOT/skills/profile/SKILL.md or ROOT/skills/template/SKILL.md for the selected workflow. Continue this single interview without recursive skill invocation.
+
 ## 2. Interview
 
 Read `ROOT/skills/setup/references/project-types.md` for the questions that matter for this kind of project.
@@ -47,7 +49,7 @@ Run the scaffold script in dry-run mode to see what it would create or merge:
 node "ROOT/scripts/scaffold.mjs" project "<project folder>" --agents <list> --no-git --dry-run
 ```
 
-For agreed Git controls replace --no-git with --git and the selected options. Shared instructions live in AGENTS.md. Import them from CLAUDE.md only if using Claude.
+For selected entries, first preview effective choices with `preferences show --template <name> --profile <name>` using only selected flags. Repeat these flags on the project preview and write. Explicit choices override a profile, which overrides a template, which overrides personal defaults. Offer any template guidance as a draft and keep it separate from handwritten additions. For agreed Git controls replace --no-git with --git and the selected options. Shared instructions live in AGENTS.md. Import them from CLAUDE.md only if using Claude.
 
 Include .kickoff/project.json and the private history under KICKOFF_HOME (default ~/.kickoff) in the proposal. Explain that local recovery copies may contain previous settings. Only script-managed changes can be rolled back. Handwritten instructions and git init are outside recovery. For existing recorded templates use the update skill to upgrade them. Never erase a conflicting file to force installation.
 

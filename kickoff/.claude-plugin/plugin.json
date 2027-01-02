@@ -1,6 +1,6 @@
 {
   "name": "kickoff",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "description": "Set up and check projects for coding agents with shared preferences and optional Git controls",
   "author": {
     "name": "Norrkhan"

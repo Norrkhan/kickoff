@@ -1,0 +1,10 @@
+{
+  "tests": "Run the relevant tests before finishing. Report what passed, what failed and anything you could not verify.",
+  "regression": "When fixing a bug, reproduce the failure first and add a regression test when practical.",
+  "sources": "Cite sources you have opened. Distinguish evidence from inference and flag unresolved questions.",
+  "originals": "Preserve original data and source material. Keep derived work separate.",
+  "continuity": "Check continuity against established events. Ask before adding new facts to the campaign canon.",
+  "spoilers": "Keep game master notes and spoilers out of player-facing material.",
+  "editorial": "Review the final document for audience, terminology, references and unresolved placeholders.",
+  "privacy": "Exclude credentials, personal information and local paths from shared examples and generated documents."
+}

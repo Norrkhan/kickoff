@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import { spawnSync } from "node:child_process";
 import { fingerprint, parseState } from "./project-state.mjs";
 import { commitHook, generators, version } from "./render.mjs";
-import { validate } from "./preferences.mjs";
+import { validate } from "./settings.mjs";
 import { auditInstructions } from "./audit.mjs";
 
 const metadata = ".kickoff/project.json";

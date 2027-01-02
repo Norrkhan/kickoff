@@ -348,7 +348,7 @@ test("both hosts share maintenance skills without an automatic installation hook
   assert.equal(claude.version, codex.version);
   assert.equal(claude.description, codex.description);
   assert.ok(!claude.hooks && !codex.hooks && !existsSync(join(plugin, "hooks/hooks.json")));
-  for (const name of ["setup", "git", "machine", "check", "update", "rollback", "remove", "doctor"]) {
+  for (const name of ["setup", "git", "machine", "check", "update", "rollback", "remove", "doctor", "profile", "template"]) {
     assert.ok(existsSync(join(plugin, codex.skills, name, "SKILL.md")));
   }
 });
@@ -644,4 +644,154 @@ test("doctor detects broken approval code without running it or exposing syntax 
   assert.ok(report.codes.includes("approval.syntax"));
   assert.ok(report.findings.some(item => item.code === "approval.rules" && item.severity === "warning"));
   assert.ok(!JSON.stringify(report).includes("privateValue"));
+});
+
+function libraryFixture() {
+  const home = tempFolder();
+  const options = { env: { ...process.env, KICKOFF_HOME: home } };
+  const call = (...args) => run([scaffold, ...args], options);
+  const ok = (...args) => {
+    const result = call(...args);
+    assert.equal(result.status, 0, result.stderr + result.stdout);
+    return result.stdout;
+  };
+  return { home, options, call, ok };
+}
+
+test("profiles preserve ask decisions, override per project and support safe edits", () => {
+  const { home, call, ok } = libraryFixture();
+  ok("preferences", "save", "--agents", "codex", "--approval", "commit=ask");
+  const original = contents(home, "preferences.json");
+  const create = ["profile", "create", "campaign", "--profile", "ttrpg"];
+  ok(...create, "--dry-run");
+  assert.ok(!existsSync(join(home, "profiles")));
+  ok(...create);
+  assert.notEqual(call(...create).status, 0);
+  assert.match(ok("profile", "show", "campaign"), /"commit": "ask"/);
+  assert.match(ok("profile", "list"), /campaign/);
+  const project = tempFolder();
+  const args = ["project", project, "--profile", "campaign"];
+  assert.match(call(...args).stderr, /Ask the user/);
+  assert.ok(!existsSync(join(project, metadata)));
+  ok(...args, "--approval", "commit=never", "--agents", "claude");
+  assert.match(contents(project, ".githooks/commit-msg"), /session\|lore/);
+  assert.ok(!existsSync(join(project, ".codex")));
+  const before = contents(project, metadata);
+  assert.doesNotMatch(before, /campaign/);
+  ok("profile", "edit", "campaign", "--no-git");
+  assert.equal(JSON.parse(contents(home, "profiles/campaign.json")).settings.git, false);
+  ok("profile", "remove", "campaign", "--dry-run");
+  assert.ok(existsSync(join(home, "profiles/campaign.json")));
+  ok("profile", "remove", "campaign");
+  assert.notEqual(call("profile", "show", "campaign").status, 0);
+  assert.doesNotMatch(ok("update", project), /--apply/);
+  assert.equal(contents(project, metadata), before);
+  assert.equal(contents(home, "preferences.json"), original);
+});
+
+test("suggestions use top-level markers, allow multiple matches and never change defaults", () => {
+  const { home, ok } = libraryFixture();
+  const root = tempFolder();
+  assert.deepEqual(JSON.parse(ok("profile", "suggest", root)).matches, []);
+  mkdirSync(join(root, "sesiones"));
+  writeFileSync(join(root, "private.bib"), "not copied");
+  ok("profile", "create", "study", "--kind", "research");
+  ok("template", "create", "notes", "--kind", "ttrpg", "--blocks", "spoilers");
+  const result = JSON.parse(ok("profile", "suggest", root));
+  assert.deepEqual(result.matches.sort(), ["research", "ttrpg"]);
+  assert.ok(result.profiles.some(item => item.name === "study"));
+  assert.equal(result.templates[0].name, "notes");
+  assert.doesNotMatch(JSON.stringify(result), /private/);
+  assert.ok(!existsSync(join(root, ".kickoff")) && !existsSync(join(home, "preferences.json")));
+});
+
+test("portable export only uses approved settings and does not carry source approval decisions", () => {
+  const { home, call, ok } = libraryFixture();
+  const source = tempFolder();
+  ok("project", source, "--git", "--agents", "copilot", "--approvals", "none", "--types", "privatecode,fix", "--multiline");
+  writeFileSync(join(source, "AGENTS.md"), "private-name and sensitive instructions");
+  writeFileSync(join(source, ".env"), "private-name");
+  const args = ["template", "export", "paper", source, "--kind", "research", "--blocks", "sources,originals"];
+  assert.match(ok(...args, "--dry-run"), /omitted/);
+  assert.ok(!existsSync(join(home, "templates")));
+  ok(...args);
+  const saved = contents(home, "templates/paper.json");
+  assert.doesNotMatch(saved, /private|copilot|approvals|agents|sha256|history/);
+  assert.equal(JSON.parse(saved).settings.singleLine, false);
+  assert.notEqual(call(...args).status, 0);
+  ok("preferences", "save", "--agents", "codex", "--approval", "commit=ask");
+  const root = tempFolder();
+  const use = ["template", "apply", "paper", root];
+  assert.notEqual(call(...use).status, 0);
+  assert.match(ok(...use, "--approval", "commit=always", "--dry-run"), /Cite sources/);
+  assert.ok(!existsSync(join(root, metadata)));
+  ok(...use, "--approval", "commit=always");
+  assert.ok(existsSync(join(root, ".codex/rules/approval.rules")));
+  assert.ok(!existsSync(join(root, "AGENTS.md")));
+  assert.match(contents(root, ".githooks/commit-msg"), /single_line='no'/);
+  assert.doesNotMatch(contents(root, metadata), /paper|privatecode|copilot/);
+  const other = tempFolder();
+  ok("project", other, "--template", "paper", "--profile", "research");
+  assert.ok(!existsSync(join(other, ".githooks")));
+  const third = tempFolder();
+  ok("project", third, "--template", "paper", "--profile", "research", "--git", "--format", "--approval", "commit=never");
+  assert.ok(existsSync(join(third, ".githooks/commit-msg")));
+});
+
+test("a template starter is optional, never replaces instructions and supports rollback", () => {
+  const { home, ok, options, call } = libraryFixture();
+  ok("template", "create", "article", "--profile", "documentation", "--blocks", "editorial,privacy");
+  assert.match(ok("template", "show", "article"), /Review the final document/);
+  const root = tempFolder();
+  const use = ["template", "apply", "article", root, "--write-guide"];
+  ok(...use);
+  const guide = contents(root, "AGENTS.md");
+  assert.match(guide, /Review the final document/);
+  assert.doesNotMatch(ok(...use), /create /);
+  writeFileSync(join(root, "AGENTS.md"), "manually changed");
+  assert.notEqual(call("rollback", root).status, 0);
+  writeFileSync(join(root, "AGENTS.md"), guide);
+  apply(preview("rollback", root, scaffold, options), options);
+  assert.ok(!existsSync(join(root, "AGENTS.md")));
+  writeFileSync(join(root, "AGENTS.md"), "my own instructions");
+  assert.match(ok(...use), /differs/);
+  assert.equal(contents(root, "AGENTS.md"), "my own instructions");
+  ok("template", "remove", "article");
+  assert.ok(!existsSync(join(home, "templates/article.json")));
+});
+
+test("library rejects unsafe names, corrupt data and side effects outside project scope", () => {
+  const { home, call, ok } = libraryFixture();
+  for (const name of ["../escape", "a/b", "con", "aux", "test.json", "A", "development"]) {
+    assert.notEqual(call("profile", "create", name).status, 0);
+  }
+  assert.notEqual(call("profile", "remove", "research").status, 0);
+  assert.notEqual(call("template", "create", "unsafe", "--blocks", "shell").status, 0);
+  assert.notEqual(call("machine", "--profile", "development", "--approvals", "all", "--dry-run").status, 0);
+  assert.notEqual(call("preferences", "save", "--profile", "research").status, 0);
+  ok("template", "create", "broken", "--blocks", "tests");
+  const file = join(home, "templates/broken.json");
+  const data = JSON.parse(readFileSync(file, "utf8"));
+  data.settings.approvals = [];
+  writeFileSync(file, JSON.stringify(data));
+  const root = tempFolder();
+  assert.notEqual(call("project", root, "--template", "broken").status, 0);
+  assert.ok(!existsSync(join(root, metadata)));
+  assert.match(ok("template", "list"), /invalid/);
+  const external = tempFolder();
+  symlinkSync(external, join(home, "profiles"), "junction");
+  assert.notEqual(call("profile", "create", "outside").status, 0);
+  assert.ok(!existsSync(join(external, "outside.json")));
+});
+
+test("template export requires explicit selection for mixed project histories", () => {
+  const { ok, call } = libraryFixture();
+  const root = tempFolder();
+  const args = ["template", "export", "mixed", root];
+  assert.notEqual(call(...args).status, 0);
+  ok("project", root, "--no-git");
+  ok("git", root, "--approvals", "push");
+  assert.match(call(...args).stderr, /--config/);
+  assert.notEqual(call(...args, "--config", "10").status, 0);
+  assert.match(ok(...args, "--config", "1"), /"git": true/);
 });

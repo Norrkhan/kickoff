@@ -31,6 +31,8 @@ In Claude Code run a command below. In Codex select the corresponding Kickoff sk
 | Claude Code | Kickoff skill in Codex | Purpose |
 |---|---|---|
 | `/kickoff:setup` | setup | Draft project instructions and offer optional Git setup |
+| `/kickoff:profile` | profile | Suggest, create and edit named agent and Git settings |
+| `/kickoff:template` | template | Export and reuse project conventions and guidance |
 | `/kickoff:git` | git | Inspect, configure or remove Git controls in one project |
 | `/kickoff:machine` | machine | Remember preferences or separately manage global approval rules |
 | `/kickoff:doctor` | doctor | Diagnose the environment, plugin versions, CLI discovery and hook activation |
@@ -38,6 +40,8 @@ In Claude Code run a command below. In Codex select the corresponding Kickoff sk
 | `/kickoff:update` | update | Preview template upgrades or register matching legacy files |
 | `/kickoff:rollback` | rollback | Undo the last recorded operation in this clone |
 | `/kickoff:remove` | remove | Reverse all recorded project changes with conflict checks |
+
+Try `/kickoff:profile suggest .` or ask Codex to “Use Kickoff setup with the research profile.” Suggestions are optional. Personal profiles and reusable templates stay outside the project. See the [profile and template guide](kickoff/README.md#profiles-and-templates-in-06).
 
 Kickoff stores shareable project metadata in `.kickoff/project.json`. Recovery copies stay in the user's private Kickoff directory. Review the preview before applying an update or undo.
 

@@ -10,9 +10,9 @@ import { approvalGate, approvalRules, commitHook, copilotHook, generators, gitCo
 import { Project } from "./project-state.mjs";
 
 let project;
-let options, positional;
+let options, positional, guide, writeGuide;
 try {
-  ({ options, positional } = parseArguments(process.argv.slice(2)));
+  ({ options, positional, guide, writeGuide } = parseArguments(process.argv.slice(2)));
 } catch (error) {
   fail(error.message);
 }
@@ -205,7 +205,10 @@ function scaffoldProject(root, setup) {
     else if (/^@(\.\.\/|\.\/)?AGENTS\.md\s*$/m.test(readFileSync(join(root, claudeFile), "utf8"))) report("ok", claudeFile);
     else report("differs", claudeFile, "does not import AGENTS.md; move the shared parts there and import it");
   }
-  if (existsSync(join(root, "AGENTS.md"))) report("ok", "AGENTS.md", "exists; contents not checked");
+  if (guide) report("draft", "AGENTS.md", "\n" + guide);
+  if (existsSync(join(root, "AGENTS.md"))) {
+    report(writeGuide ? "differs" : "ok", "AGENTS.md", "exists; left intact");
+  } else if (writeGuide) placeFile(root, "AGENTS.md", guide);
   else report("todo", "AGENTS.md", "write this from the interview");
 }
 
@@ -247,7 +250,7 @@ try {
     } else project.undo(scope === "remove", options);
   } else if (scope === "machine" && !target) installAgentFiles(null, { machine: true, controls: true });
   else if (scope === "verify" && target) verifyCommitCheck(resolve(target));
-  else fail("Usage: scaffold.mjs project|git <dir> [options] | preferences show|save|reset | machine --approvals <list> | verify <dir> | update|rollback|remove <dir> [--apply <preview-id>]");
+  else fail("Usage: scaffold.mjs project|git <dir> [options] | profile|template <action> | preferences show|save|reset | machine --approvals <list> | verify <dir> | update|rollback|remove <dir> [--apply <preview-id>]");
 } catch (error) {
   report("FAILED", error.message);
 }

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 import { readFileSync } from "node:fs";
-import { actions } from "./preferences.mjs";
+import { actions } from "./settings.mjs";
 
 export const version = JSON.parse(readFileSync(new URL("../.claude-plugin/plugin.json", import.meta.url))).version;
 const template = name => readFileSync(new URL("../templates/" + name, import.meta.url), "utf8").replace(/\r\n/g, "\n");

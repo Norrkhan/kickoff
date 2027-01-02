@@ -12,6 +12,8 @@ Read `node "ROOT/scripts/scaffold.mjs" preferences show`, the target's instructi
 
 Offer the user's saved choices or customize these independently. Discuss only unresolved choices.
 
+If a profile or template was selected, include --profile <name> or --template <name> on preferences show, the Git preview and application. Use the resulting effective choices in the interview. Never select a profile implicitly or replace a project's recorded policy during maintenance.
+
 For each approval marked `ask`, ask whether that action should require approval in this project, then wait. For example, “Should agents ask before each commit in this project?” Explain that the commit group also covers cherry-pick, revert, am, commit-tree and subtree. Use `--approval commit=always` for yes or `--approval commit=never` for no, replacing commit with the relevant action. Repeat those flags for both preview and application. Preserve every other saved group. Never infer a decision from silence or change personal defaults. If existing controls conflict, explain which remain active and offer the guided change process. Skip these questions for inspection, removal or a project without Git controls.
 
 - Agents with --agents claude,codex,copilot or a subset.
